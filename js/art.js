@@ -67,6 +67,12 @@
 //                              setDistracted(bool): head down at the bowl, eyes dim. Has its own red light.
 //   createBowl()               0.64 across. setUsed(bool): empty, and the gold hint ring goes away.
 //
+// THE SCHOOL (js/school.js). Same rules.
+//   createProp(o)              one thing from SCHOOL.cover or SCHOOL.props, by o.kind, o.w x o.h x o.d. No kind: a stone block.
+//   createGround(o)            a flat area, no height: 'path' (pale slabs) or 'field' (football pitch lines).
+//   createCardDesk()           desk like createTerminal with a glowing card. setState('done') takes the card away.
+//   createStairs(w, d)         steps going up toward -z, with a blue light. setProgress() does nothing.
+//
 // MODELS: the hamster and the 4 maze enemies load from models/*.glb. If one fails to load (or takes over 10 s), a
 // warning goes to the browser console and that piece uses its old block shape, with the same userData hooks.
 
@@ -346,7 +352,8 @@ function inScene(o) {
 }
 
 // Returns a function that bobs (and for guards, sways) the inner rig while the root moves across the floor.
-function walker(root, rig, bob, sway) {
+// pose(step, amount): optional, moves the bones. step goes -1..1 and back every two steps, amount 0 = standing still.
+function walker(root, rig, bob, sway, pose = null) {
   const last = new THREE.Vector3();
   let primed = false, phase = 0, amount = 0;
   return (dt) => {
@@ -359,6 +366,7 @@ function walker(root, rig, bob, sway) {
     const s = Math.sin(phase * Math.PI);
     rig.position.y = Math.abs(s) * bob * amount;
     rig.rotation.z = s * sway * amount;
+    if (pose) pose(Math.cos(phase * Math.PI), amount);
   };
 }
 
@@ -393,13 +401,15 @@ export function createPlayer() {
   const root = new THREE.Group();
   root.name = 'player';
   const rig = new THREE.Group();
+  let pose = null;
   // The player's own parts cast no shadow, because the lantern sits right above them.
   if (HAMSTER) {
     const size = 1.3, body = modelRig(HAMSTER, size);
-    body.children[0].castShadow = body.children[0].receiveShadow = false;
-    body.add(block(MAT.stoneFar, 0.05, 0.16, 0.05, -0.41, 0.22, 0.04, false, false));   // the lantern in his hand
-    body.add(block(MAT.lantern, 0.12, 0.11, 0.12, -0.41, 0.2, 0.04, false, false));
+    body.traverse((o) => { o.castShadow = o.receiveShadow = false; });
+    hold(body, 'handR', block(MAT.stoneFar, 0.05, 0.16, 0.05, -0.41, 0.22, 0.04, false, false),   // the lantern in his hand
+      block(MAT.lantern, 0.12, 0.11, 0.12, -0.41, 0.2, 0.04, false, false));
     rig.add(body);
+    pose = twoLegs(body, 0.9, 0.5);
   } else {                                                                    // fallback: the old 1 x 1 x 1 box
     rig.add(block(MAT.cloth, 1, 0.82, 1, 0, 0.41, 0, false, false));
     rig.add(block(MAT.hood, 1, 0.18, 1, 0, 0.91, 0, false, false));
@@ -422,7 +432,7 @@ export function createPlayer() {
   root.userData.light = light;
 
   const base = light.intensity;
-  const walk = walker(root, rig, 0.06, 0);
+  const walk = walker(root, rig, 0.06, 0, pose);
   animate(root, (dt, t) => {
     walk(dt);
     // A small lantern flicker, so the light steps breathe a little.
@@ -1060,14 +1070,16 @@ export function createScreen(w = 2) {
 
 // ---------------------------------------------------------------- enemies and traps
 
-// The models in models/ were made with Tripo: one solid mesh each, no moving parts, so the code moves them whole.
+// The models in models/ were made with Tripo. All but the antivirus man have bones (no ready-made animations), and the
+// code turns those bones: see joint() and the pose functions below. The antivirus man is one solid mesh, moved whole.
 // They load before the game starts. Each keeps its own colours, but gets big pixels and the stepped light.
 // Each model loads on its own. If one fails (missing file, no internet, broken file), it becomes null, a warning goes
 // to the browser console, and that piece uses its old block shape instead, so the game still starts.
-let GLTFLoaderClass;
+let GLTFLoaderClass, cloneModel;
 const loadModel = async (file) => {
   try {
-    if (!GLTFLoaderClass) GLTFLoaderClass = (await import('three/addons/loaders/GLTFLoader.js')).GLTFLoader;
+    cloneModel = (await import('three/addons/utils/SkeletonUtils.js')).clone;
+    GLTFLoaderClass = (await import('three/addons/loaders/GLTFLoader.js')).GLTFLoader;
     const gltf = await Promise.race([
       new GLTFLoaderClass().loadAsync(new URL(`../models/${file}.glb`, import.meta.url).href),
       new Promise((_, fail) => setTimeout(() => fail(new Error('took longer than 10 s')), 10000)),
@@ -1080,7 +1092,9 @@ const loadModel = async (file) => {
       map.magFilter = map.minFilter = THREE.NearestFilter;
       map.generateMipmaps = false;
     }
-    return { geo: src.geometry, mat: flat(0xffffff, map || null, { side: THREE.DoubleSide }) };
+    src.material = flat(0xffffff, map || null, { side: THREE.DoubleSide });
+    src.castShadow = src.receiveShadow = true;
+    return gltf.scene;
   } catch (e) {
     console.warn(`Leak: model "${file}" did not load (${e && e.message ? e.message : e}). Using the block shape instead.`);
     return null;
@@ -1093,8 +1107,50 @@ const [HAMSTER, LIZARD, GUNNER, ANTIVIRUS_MAN, IDS_MAN] = await Promise.all(
 function modelRig(model, size) {
   const rig = new THREE.Group();
   rig.scale.setScalar(size);
-  rig.add(mesh(model.geo, model.mat));
+  rig.add(cloneModel(model));                                        // shares the shape and picture, has its own bones
   return rig;
+}
+
+// Fix parts (a lantern, eyes) to a bone, so they move with it. Their positions are in the model's own units.
+function hold(rig, bone, ...parts) {
+  const b = rig.getObjectByName(bone);
+  rig.add(...parts);
+  rig.updateWorldMatrix(true, true);
+  for (const part of parts) b.attach(part);
+}
+
+// Returns turn(angle): turns one bone from its resting pose, around the model's own side (x), up (y) or front (z) line.
+// Around x, a plus angle swings a hanging arm or leg backward, a minus angle swings it forward.
+const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+function joint(rig, bone, axis = 'x') {
+  const b = rig.getObjectByName(bone), rest = b.quaternion.clone(), q = new THREE.Quaternion();
+  rig.updateWorldMatrix(true, true);
+  const toParent = b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(rig.getWorldQuaternion(q));
+  const line = AXES[axis].clone().applyQuaternion(toParent);
+  return (angle) => b.quaternion.setFromAxisAngle(line, angle).multiply(rest);
+}
+
+// Walking on two legs: the arms swing against the legs, and the knee bends while its leg comes forward.
+function twoLegs(rig, stride, swing) {
+  const [thighL, thighR, shinL, shinR, armL, armR] = ['thighL', 'thighR', 'shinL', 'shinR', 'armL', 'armR'].map((n) => joint(rig, n));
+  return (step, amount) => {
+    const a = step * amount;
+    thighL(a * stride); thighR(-a * stride);
+    shinL(Math.max(0, a) * stride * 0.8); shinR(Math.max(0, -a) * stride * 0.8);
+    armL(-a * swing); armR(a * swing);
+  };
+}
+
+// Walking on four legs: opposite corners move together, and the body and head sway a little.
+function fourLegs(rig, stride) {
+  const [thighL, thighR, armL, armR] = ['thighL', 'thighR', 'armL', 'armR'].map((n) => joint(rig, n));
+  const spine = joint(rig, 'spine', 'y'), head = joint(rig, 'head', 'y');
+  return (step, amount) => {
+    const a = step * amount;
+    thighL(a * stride); armR(a * stride);
+    thighR(-a * stride); armL(-a * stride);
+    spine(a * 0.08); head(-a * 0.16);
+  };
 }
 
 export function createCaptchaBot() {
@@ -1104,11 +1160,11 @@ export function createCaptchaBot() {
   const fall = new THREE.Group(), rig = new THREE.Group(), size = 2.2;
   const body = modelRig(LIZARD, size);
   const eyes = [-1, 1].map((side) => block(MAT.danger, 0.02, 0.02, 0.05, side * 0.05, 0.436, 0.36, false));
-  body.add(...eyes);
+  hold(body, 'head', ...eyes);
   rig.add(body);
   fall.add(rig);
   root.add(fall);
-  const walk = walker(root, rig, 0.05, 0.05);
+  const walk = walker(root, rig, 0.05, 0.03, fourLegs(body, 0.45));
   let down = false;
   root.userData.setDown = (v) => {
     down = !!v;
@@ -1130,7 +1186,15 @@ export function createIdsEye() {
   const eyeMat = glow(PALETTE.lantern);
   for (const side of [-1, 1]) rig.add(block(eyeMat, 0.024, 0.014, 0.012, side * 0.029, 0.913, 0.073, false));
   root.add(rig);
-  root.userData.setAlert = (t) => eyeMat.color.set(PALETTE.lantern).lerp(C_DANGER, clamp01(t));
+  const arm = joint(rig, 'armR'), armL = joint(rig, 'armL');
+  let alert = 0, raised = 0;
+  root.userData.setAlert = (t) => { alert = clamp01(t); eyeMat.color.set(PALETTE.lantern).lerp(C_DANGER, alert); };
+  animate(root, (dt, t) => {
+    raised = ease(raised, alert, dt, 8);
+    const breath = Math.sin(t * 1.6) * 0.03;
+    arm(breath - raised * 1.45);                                    // he points at you when he sees you
+    armL(breath);
+  });
   return root;
 }
 
@@ -1170,16 +1234,20 @@ export function createTurret() {
   const root = new THREE.Group();
   root.name = 'turret';
   const size = 1.8, eyeX = 0.05 * size, eyeY = 0.796 * size, eyeZ = 0.117 * size;
-  root.add(modelRig(GUNNER, size));
+  const body = modelRig(GUNNER, size);
+  root.add(body);
   const eyeMat = glow(PALETTE.danger);
   root.add(block(eyeMat, 0.05, 0.05, 0.03, eyeX, eyeY, eyeZ, false));
   const laserMat = glow(PALETTE.danger, { transparent: true, opacity: 0, depthWrite: false, fog: false });
   const laser = block(laserMat, 0.025, 0.025, 1, eyeX, eyeY, eyeZ, false);
   laser.visible = false;
   root.add(laser);
-  const flashes = [-1, 1].map((side) => block(MAZE_MAT.white, 0.2, 0.2, 0.2, side * 0.23 * size, 0.2 * size, 0.2 * size, false));
-  flashes.forEach((b) => { b.visible = false; root.add(b); });
-  let charge = 0, flashT = 0;
+  const arms = [joint(body, 'armL'), joint(body, 'armR')];
+  const flashes = [-1, 1].map((side) => block(MAZE_MAT.white, 0.11, 0.11, 0.11, side * 0.245, 0.17, 0.07, false));
+  hold(body, 'handR', flashes[0]);
+  hold(body, 'handL', flashes[1]);
+  flashes.forEach((b) => { b.visible = false; });
+  let charge = 0, flashT = 0, aim = 0;
   // Laser from his eye, straight ahead (+z), this many metres long. 0 hides it.
   root.userData.setLaser = (length) => {
     laser.visible = length > 0;
@@ -1193,6 +1261,8 @@ export function createTurret() {
     eyeMat.color.set(PALETTE.danger).lerp(C_WHITE, charge * 0.6);
     flashT -= dt;
     for (const b of flashes) b.visible = flashT > 0;
+    aim = ease(aim, charge > 0 || flashT > 0 ? 1 : 0, dt, 8);
+    for (const turn of arms) turn(-aim * 1.35 - Math.max(0, flashT) * 2);       // guns up while he watches you, with a kick
   });
   return root;
 }
@@ -1294,6 +1364,127 @@ export function createBowl() {
   hint.scale.set(0.6, 1, 0.6);
   root.add(hint);
   root.userData.setUsed = (v) => { food.visible = hint.visible = !v; };
+  return root;
+}
+
+// ---------------------------------------------------------------- the school
+
+// Each draws inside w x d (and about h high), because the game collides with exactly that box.
+const PROPS = {
+  bush: (g, { w, h, d }) => {
+    const n = Math.max(1, Math.round(d));
+    for (let i = 0; i < n; i++) {
+      const tall = h * (0.8 + ((i * 7) % 3) * 0.1);
+      g.add(block(i % 2 ? MAT.cloth : MAT.stoneFar, w * (i % 2 ? 1 : 0.85), tall, d / n, 0, tall / 2, -d / 2 + (i + 0.5) * (d / n)));
+    }
+  },
+  tree: (g, { w, d }) => {
+    g.add(block(MAT.stoneFar, w * 0.6, 2, d * 0.6, 0, 1, 0), block(MAT.stoneMid, w, 0.2, d, 0, 0.1, 0));
+    g.add(block(MAT.cloth, 2, 0.8, 2, 0, 2.4, 0), block(MAT.cloth, 1.2, 0.6, 1.2, 0, 3.1, 0));
+  },
+  booth: (g, { w, h, d }) => {
+    g.add(block(MAT.stone, w, 1, d, 0, 0.5, 0), block(MAT.cloth, w - 0.2, h - 1.2, d - 0.2, 0, 1.4, 0), block(MAT.stoneMid, w + 0.2, 0.2, d + 0.2, 0, h - 0.1, 0));
+    g.add(block(MAT.lantern, 0.8, 0.4, 0.03, 0, 1.4, -d / 2 + 0.08, false), block(MAT.lantern, 0.03, 0.4, 0.8, -w / 2 + 0.08, 1.4, 0, false));   // lit windows
+  },
+  cabinet: (g, { w, h, d }) => {
+    g.add(block(MAT.cloth, w, h, d, 0, h / 2, 0));
+    const wide = w > d, n = Math.max(1, Math.round(Math.max(w, d)));
+    for (let i = 0; i < n; i++) {                                     // door handles on both long sides
+      const s = -Math.max(w, d) / 2 + (i + 0.5) * (Math.max(w, d) / n);
+      for (const side of [-1, 1]) g.add(block(MAT.stone, 0.06, 0.2, 0.06, wide ? s : side * w / 2, 1.1, wide ? side * d / 2 : s, false));
+    }
+  },
+  flagpole: (g, { w, h, d }) => {
+    g.add(block(MAT.stone, w, 0.3, d, 0, 0.15, 0), block(MAT.stoneMid, 0.8, 0.3, 0.8, 0, 0.45, 0), block(MAT.stone, 0.1, h, 0.1, 0, h / 2, 0));
+    [MAZE_MAT.redMetal, MAZE_MAT.paper, MAT.hood, MAT.hood, MAZE_MAT.paper, MAZE_MAT.redMetal]          // red, white, blue, white, red
+      .forEach((m, i) => g.add(block(m, 1.8, 0.2, 0.04, 0.95, h - 0.2 - i * 0.2, 0)));
+  },
+  podium: (g, { w, h, d }) => {
+    g.add(block(MAT.stoneMid, w, 0.2, d, 0, 0.1, 0), block(MAT.stoneFar, 0.6, h, 0.4, 0, h / 2, 0), block(MAT.lantern, 0.06, 0.16, 0.06, 0, h + 0.08, 0, false));
+  },
+  speaker: (g, { w, h, d }) => {
+    g.add(block(MAT.stoneFar, w, h, d, 0, h / 2, 0), block(MAT.cloth, w * 0.7, w * 0.7, 0.04, 0, h * 0.7, d / 2, false), block(MAT.cloth, w * 0.5, w * 0.5, 0.04, 0, h * 0.3, d / 2, false));
+  },
+  post: (g, { w, h, d }) => { g.add(block(MAT.stone, w, h, d, 0, h / 2, 0)); },
+  desk: (g, { w, h, d }) => {
+    g.add(block(MAT.stoneMid, w, 0.06, d, 0, h - 0.03, 0));
+    for (const x of [-1, 1]) g.add(block(MAT.stoneFar, 0.06, h - 0.06, d - 0.1, x * (w / 2 - 0.06), (h - 0.06) / 2, 0));
+    g.add(block(MAZE_MAT.paper, 0.2, 0.02, 0.28, 0.2, h + 0.01, 0, false, true));
+  },
+  computer: (g, o) => {
+    PROPS.desk(g, o);
+    g.add(block(MAT.cloth, 0.6, 0.4, 0.06, -0.15, o.h + 0.28, -0.12), block(MAT.hood, 0.5, 0.3, 0.02, -0.15, o.h + 0.28, -0.08, false));
+  },
+  table: (g, { w, h, d }) => {
+    g.add(block(MAT.stone, w, 0.08, d * 0.5, 0, h - 0.04, 0), block(MAT.stoneFar, 0.3, h - 0.08, 0.3, 0, (h - 0.08) / 2, 0));
+    for (const z of [-1, 1]) g.add(block(MAT.stoneMid, w, 0.4, 0.3, 0, 0.2, z * (d / 2 - 0.15)));
+  },
+  goal: (g, { w, h, d }) => {
+    for (const z of [-1, 1]) g.add(block(MAZE_MAT.paper, 0.1, h, 0.1, 0, h / 2, z * (d / 2 - 0.05)), block(MAT.stoneFar, w, 0.06, 0.06, 0, 0.03, z * (d / 2 - 0.05)));
+    g.add(block(MAZE_MAT.paper, 0.1, 0.1, d, 0, h - 0.05, 0));
+  },
+};
+export function createProp(o) {
+  if (!o.kind) return createWall(o.w, o.h, o.d);
+  const root = new THREE.Group();
+  root.name = o.kind;
+  PROPS[o.kind](root, o);
+  return root;
+}
+
+export function createGround({ kind, w, d }) {
+  const root = new THREE.Group();
+  root.name = kind;
+  const strip = (mat, sw, sd, x, z, y = 0.012) => root.add(block(mat, sw, 0.01, sd, x, y, z, false, true));
+  if (kind === 'path') {
+    const nx = Math.round(w / 1.2), nz = Math.round(d / 1.2);
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) strip((i * 5 + j * 3) % 4 ? MAT.stoneMid : MAT.stone, w / nx - 0.06, d / nz - 0.06, -w / 2 + (i + 0.5) * (w / nx), -d / 2 + (j + 0.5) * (d / nz));
+  } else {                                                            // football pitch: dark ground, pale lines
+    strip(MAT.cloth, w, d, 0, 0);
+    const line = (sw, sd, x, z) => strip(MAZE_MAT.paper, sw, sd, x, z, 0.02);
+    for (const s of [-1, 1]) {
+      line(w, 0.12, 0, s * d / 2); line(0.12, d, s * w / 2, 0);
+      line(0.12, 8, s * (w / 2 - 3), 0); line(3, 0.12, s * (w / 2 - 1.5), 4); line(3, 0.12, s * (w / 2 - 1.5), -4);
+    }
+    line(0.12, d, 0, 0);
+    const circle = mesh(MAZE_GEO.ring, MAZE_MAT.paper, 0, 0.026, 0, false, true);
+    circle.scale.set(2.5, 1, 2.5);
+    root.add(circle);
+  }
+  return root;
+}
+
+export function createCardDesk() {
+  const root = new THREE.Group();
+  root.name = 'cardDesk';
+  root.add(block(MAT.stoneMid, 1.4, 0.06, 0.7, 0, 0.75, 0), block(MAT.stoneFar, 1.22, 0.4, 0.04, 0, 0.5, -0.3));
+  for (const x of [-0.64, 0.64]) root.add(block(MAT.stoneFar, 0.06, 0.72, 0.64, x, 0.36, 0));
+  root.add(block(MAZE_MAT.paper, 0.3, 0.06, 0.4, -0.42, 0.81, 0));
+  const card = new THREE.Group();
+  card.position.y = 1.25;
+  card.scale.setScalar(1.3);
+  card.add(block(MAT.lantern, 0.5, 0.32, 0.03, 0, 0, 0, false), block(MAT.cloth, 0.14, 0.16, 0.04, -0.12, 0, 0, false));
+  root.add(card);
+  const light = lamp(PALETTE.lantern, LIGHT.terminal.strength, LIGHT.terminal.range);
+  light.position.set(0, 1.4, 0.4);
+  root.add(light);
+  root.userData.setState = (state) => { card.visible = state !== 'done'; setLamp(light, PALETTE.lantern, card.visible ? LIGHT.terminal.strength : 0); };
+  animate(root, (dt, t) => { card.rotation.y = -root.rotation.y + Math.round(Math.sin(t * 2) * 4) / 8; });   // faces the starting view, sways in small steps
+  return root;
+}
+
+export function createStairs(w = 3, d = 3) {
+  const root = new THREE.Group();
+  root.name = 'stairs';
+  const n = 6;
+  for (let i = 0; i < n; i++) {
+    const h = (i + 1) * 0.32, z = d / 2 - (i + 0.5) * (d / n);
+    root.add(block(i % 2 ? MAT.stoneMid : MAT.stone, w, h, d / n, 0, h / 2, z), block(MAT.info, w, 0.03, 0.04, 0, h, z + d / n / 2, false));
+  }
+  const light = lamp(PALETTE.info, LIGHT.terminal.strength, LIGHT.terminal.range);
+  light.position.set(0, 2.2, d / 2);
+  root.add(light);
+  root.userData.setProgress = () => {};
   return root;
 }
 

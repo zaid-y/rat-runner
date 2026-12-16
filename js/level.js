@@ -19,8 +19,8 @@ function pieces(a, b, gaps) {
   if (b > s) out.push([s, b]);
   return out;
 }
-const hWall = (z, x1, x2, gaps = []) => pieces(x1, x2, gaps).map(([a, b]) => ({ x: (a + b) / 2, z, w: b - a, d: T, h: H }));
-const vWall = (x, z1, z2, gaps = []) => pieces(z1, z2, gaps).map(([a, b]) => ({ x, z: (a + b) / 2, w: T, d: b - a, h: H }));
+export const hWall = (z, x1, x2, gaps = []) => pieces(x1, x2, gaps).map(([a, b]) => ({ x: (a + b) / 2, z, w: b - a, d: T, h: H }));
+export const vWall = (x, z1, z2, gaps = []) => pieces(z1, z2, gaps).map(([a, b]) => ({ x, z: (a + b) / 2, w: T, d: b - a, h: H }));
 const crate = (x, z, s = 1.6) => ({ x, z, w: s, d: s, h: 1.2 });
 const pillar = (x, z) => ({ x, z, w: 1, d: 1, h: H });
 

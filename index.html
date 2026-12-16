@@ -69,16 +69,16 @@
       <p class="story">You are an ordinary student. You overheard a secret: the university and the government plan to make
         everyone rely on AI, so people think less and are easier to control. Break into their building, copy the proof
         and send it to the whole country.</p>
-      <p class="goal"><b>Goal:</b> 6 stages, one room each. In every room, jack into the terminal and get through its floor of the network, which opens the next door. In Room 306, stand on the uplink ring and hold E until the upload is done. If the detection bar fills, you are caught and start again.</p>
+      <p class="goal" id="goal"><b>Goal:</b> 6 stages, one room each. In every room, jack into the terminal and get through its floor of the network, which opens the next door. In Room 306, stand on the uplink ring and hold E until the upload is done. If the detection bar fills, you are caught and start again.</p>
       <div class="controls">
         <div><b>WASD / arrows</b> move</div>
         <div><b>Shift</b> sneak (slow, silent)</div>
-        <div><b>E</b> jack in / hold at the uplink</div>
+        <div><b>E</b> <span id="helpE">jack in / hold at the uplink</span></div>
         <div><b>Mouse drag</b> turn the camera · <b>wheel</b> zoom</div>
       </div>
-      <p class="goal"><b>Inside a terminal</b> you dive into a round floor of the network, from floor 6 down to floor 1. Walk over its gears, crack the lock on the hole, then drop through.
+      <p class="goal netonly"><b>Inside a terminal</b> you dive into a round floor of the network, from floor 6 down to floor 1. Walk over its gears, crack the lock on the hole, then drop through.
         Losing there throws you out and detection jumps to 50%.</p>
-      <div class="controls">
+      <div class="controls netonly">
         <div><b>Mouse</b> look (click first) · <b>WASD</b> move</div>
         <div><b>Shift / C</b> sneak · <b>arrows</b> turn</div>
         <div><b>E</b> crack a lock, use a power box or bowl, knock out a bot from behind</div>
@@ -87,8 +87,9 @@
         <div><b>Esc</b> pause or leave a puzzle</div>
         <div class="touchonly"><b>Touch</b> left stick moves (light push = sneak), E button acts, tap squares, drag to look or turn, pinch to zoom</div>
       </div>
-      <p class="tips">Guards see 8 m ahead and hear footsteps within 4 m. Walls block their view. Every time you let the AI think for you, the world loses colour.</p>
+      <p class="tips">Guards see 8 m ahead and hear footsteps within 4 m. Walls block their view. <span class="netonly">Every time you let the AI think for you, the world loses colour.</span></p>
       <button id="btnStart" class="big">Start</button>
+      <a class="maplink" id="mapLink" href="?map=school">Try the new school map (test)</a>
       <a class="ailog" href="ai-log.html" target="_blank" rel="noopener">AI log</a>
     </div>
   </div>
