@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Netrunner ต้นแบบชั้น 1</title>
+<meta name="claude:search" content="A playable 3D first-person cyberpunk netrunner prototype in Thai. The player sneaks through a black maze of corridors with dense red striped walls and blue line floors and ceilings converging into darkness, breaches three data nodes with a code-sequence puzzle, avoids white guard figures whose vision cones raise a trace meter, and can let an AI helper solve puzzles at the cost of their own clarity. Glitchy red-and-black digital wall look, like a hacking sequence from a cyberpunk game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#000;--red:#ff1a2e;--blue:#3d5cff;--ink:#f2f2f2;--dim:#ff1a2e33;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Chakra Petch",system-ui,sans-serif;overflow:hidden}
+canvas{display:block}
+button{font:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#fx{position:fixed;inset:0;pointer-events:none;z-index:3;background:repeating-linear-gradient(0deg,#0000 0 2px,#0006 2px 3px);mix-blend-mode:multiply}
+#fx.g{animation:glitch .18s steps(3) 1}
+@keyframes glitch{0%{background-color:#ff1a2e22;transform:translate(6px,0)}50%{background-color:#3d5cff22;transform:translate(-8px,2px)}100%{transform:none}}
+canvas.g{animation:shake .18s steps(3) 1}
+@keyframes shake{0%{transform:translate(-5px,0)}50%{transform:translate(7px,-2px)}100%{transform:none}}
+#hud{position:fixed;inset:0;pointer-events:none;display:none;z-index:2}
+.bars{position:absolute;top:16px;left:16px;width:min(300px,60vw);display:grid;gap:10px}
+.bar span{display:block;font-size:13px;margin-bottom:3px}
+.bar div{height:8px;background:#ffffff12;border:1px solid #ffffff30}
+.bar i{display:block;height:100%;width:0;transition:width .2s}
+#trace i{background:var(--red);box-shadow:0 0 12px var(--red)}
+#cog i{background:var(--blue);box-shadow:0 0 12px var(--blue)}
+#ev{position:absolute;top:16px;right:16px;font-size:22px;font-weight:700;color:var(--ink);text-shadow:0 0 12px var(--red)}
+#ev small{display:block;font-size:13px;font-weight:400;text-align:right}
+#compass{position:absolute;top:18px;left:50%;width:40px;height:40px;margin-left:-20px;display:grid;place-items:center;font-size:26px;color:var(--ink);text-shadow:0 0 10px var(--blue);transition:opacity .4s}
+#cross{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:var(--ink);box-shadow:0 0 8px var(--red)}
+#prompt{position:absolute;left:50%;top:58%;transform:translateX(-50%);padding:8px 16px;background:#000c;border:1px solid var(--red);font-size:17px;display:none}
+#log{position:absolute;left:16px;bottom:16px;width:min(460px,80vw);font-size:15px;display:grid;gap:4px}
+#log p{margin:0;padding:6px 10px;background:#000c;border-left:3px solid var(--red);animation:in .3s}
+#log p.sys{border-color:var(--blue)}
+@keyframes in{from{opacity:0;transform:translateX(-10px)}}
+</style>
+<div id="fx"></div>
+<div id="hud">
+  <div class="bars">
+    <div class="bar" id="trace"><span>ร่องรอย</span><div><i></i></div></div>
+    <div class="bar" id="cog"><span>ความคิดของเรา</span><div><i></i></div></div>
+  </div>
+  <div id="compass"><svg width="30" height="36" viewBox="0 0 30 36"><path d="M15 2 L27 18 H19 V34 H11 V18 H3 Z" fill="#f2f2f2" stroke="#3d5cff" stroke-width="2"/></svg></div>
+  <div id="ev">0 / 3<small>หลักฐาน</small></div>
+  <div id="cross"></div>
+  <div id="prompt">กด E เพื่อเจาะโหนด</div>
+  <div id="log"></div>
+</div>
+
+<style>
+.ov{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at center,#000e 30%,#2a0006f2);padding:20px;z-index:5}
+.card{max-width:640px;width:100%}
+.card h1{font-size:clamp(32px,6vw,52px);line-height:1.05;margin:0 0 12px;color:var(--ink);text-shadow:3px 0 0 var(--red),-3px 0 0 var(--blue)}
+.card p{margin:0 0 14px;font-size:17px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:18px 0 22px;font-size:15px}
+.keys b{color:var(--red)}
+.go{padding:14px 28px;min-height:44px;background:transparent;color:var(--ink);border:2px solid var(--red);font-size:18px;font-weight:700;box-shadow:0 0 16px #ff1a2e66,inset 0 0 16px #ff1a2e33}
+.go:hover,.go:focus-visible{background:var(--red);color:#000;outline:none}
+.note{font-size:13px;opacity:.7;margin-top:16px}
+</style>
+<div class="ov" id="start">
+  <div class="card">
+    <h1>ชั้น 1: เครือข่ายมหาลัย</h1>
+    <p>เราเจาะเข้ามาในระบบของมหาลัยแล้ว ข้างในเป็นทางเดินที่วกวนเหมือนเขาวงกต หาหลักฐาน 3 ชิ้นจากโหนดข้อมูล แล้วออกทางประตูทางออก</p>
+    <p>ยามสีขาวเดินตรวจไปมาตามทางเดิน มันเห็นแค่ข้างหน้า (แสงบนพื้น) และมองทะลุผนังไม่ได้ ถ้าอยู่ในสายตามันนาน ร่องรอยจะเต็มแล้วเราจะโดนจับ</p>
+    <p>ระวัง AI ผู้ช่วย มันช่วยได้จริง แต่ทุกครั้งที่ใช้ เราจะคิดเองได้น้อยลง</p>
+    <div class="keys">
+      <b>WASD</b><span>เดิน</span>
+      <b>เมาส์</b><span>มองรอบ</span>
+      <b>C</b><span>ย่อง (ช้าลง ยามเห็นได้ใกล้ลง)</span>
+      <b>Shift</b><span>วิ่ง (ร่องรอยขึ้นเร็วขึ้น)</span>
+      <b>E</b><span>เจาะโหนด</span>
+      <b>Q</b><span>ให้ AI แก้ปริศนาแทน</span>
+    </div>
+    <button class="go" id="goBtn">เชื่อมต่อระบบ</button>
+    <p class="note">ต้นแบบนี้เล่นด้วยคีย์บอร์ดและเมาส์บนคอมพิวเตอร์</p>
+  </div>
+</div>
+<div class="ov" id="pause" style="display:none">
+  <div class="card"><h1>หยุดชั่วคราว</h1><p>คลิกเพื่อกลับเข้าระบบ</p><button class="go" id="resumeBtn">กลับเข้าระบบ</button></div>
+</div>
+
+<style>
+#pz{display:none}
+#pz .card{max-width:560px;border:1px solid var(--red);padding:24px;background:#000e;box-shadow:0 0 30px #ff1a2e44}
+#pz h2{margin:0 0 6px;font-size:28px;color:var(--ink)}
+#seq{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 16px}
+#seq span{padding:6px 10px;border:1px solid var(--red);color:var(--red);font-weight:700;font-size:18px;min-width:52px;text-align:center}
+#seq span.done{background:var(--red);color:#000}
+#grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+#grid button{min-height:48px;background:#ffffff08;border:1px solid #3d5cff77;color:var(--ink);font-size:18px;font-weight:600}
+#grid button:hover,#grid button:focus-visible{border-color:var(--ink);background:#3d5cff33;outline:none}
+#grid button.bad{border-color:var(--red);background:#ff1a2e55}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px;flex-wrap:wrap}
+#timer{font-size:20px;font-weight:700;color:var(--red)}
+#aiBtn{padding:10px 16px;min-height:44px;background:transparent;border:1px solid var(--blue);color:var(--ink)}
+#aiBtn:hover,#aiBtn:focus-visible{background:var(--blue);outline:none}
+#pzMsg{min-height:24px;font-size:15px;margin:0}
+</style>
+<div class="ov" id="pz">
+  <div class="card">
+    <h2 id="pzTitle">เจาะโหนด</h2>
+    <p id="pzMsg">กดรหัสในตารางให้ตรงตามลำดับ กดผิดร่องรอยจะขึ้น</p>
+    <div id="seq"></div>
+    <div id="grid"></div>
+    <div class="row"><span id="timer">20.0</span><button id="aiBtn">ให้ AI แก้ให้ (Q)</button></div>
+  </div>
+</div>
+
+<div class="ov" id="end" style="display:none">
+  <div class="card"><h1 id="endT"></h1><div id="endB"></div><button class="go" onclick="location.reload()">เริ่มใหม่</button></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
+renderer.setSize(innerWidth,innerHeight);
+document.body.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x000000);
+scene.fog=new THREE.FogExp2(0x000000,0.06);
+const cam=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.1,120);
+cam.rotation.order='YXZ';
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+
+// --- line textures, from the sketch: dense red verticals on walls, blue streaks on floor and ceiling ---
+function lineTex(color,count,cross){
+  const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+  x.fillStyle='#000';x.fillRect(0,0,256,256);
+  const draw=()=>{for(let i=0;i<count;i++){const p=rnd()*256,w=.6+rnd()*1.6;x.globalAlpha=.35+rnd()*.65;x.fillStyle=color;
+    x.beginPath();x.moveTo(p,0);x.lineTo(p+w,0);x.lineTo(p+w+(rnd()-.5)*3,256);x.lineTo(p+(rnd()-.5)*3,256);x.fill()}};
+  draw();if(cross){x.translate(256,0);x.rotate(Math.PI/2);draw()}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=renderer.capabilities.getMaxAnisotropy();return t;
+}
+const wallTex=lineTex('#ff1a2e',110);wallTex.repeat.set(2,1);
+const floorTex=lineTex('#3d5cff',70);
+const crossTex=lineTex('#3d5cff',34,true);
+const wallMat=new THREE.MeshBasicMaterial({map:wallTex});
+const flMat=new THREE.MeshBasicMaterial({map:floorTex});
+const crMat=new THREE.MeshBasicMaterial({map:crossTex});
+
+// --- maze ---
+const N=9,C=8,HGT=7,T=.6,HALFW=N*C/2;
+const v=[...Array(N)].map(()=>Array(N).fill(true)); // wall east of (r,c)
+const h=[...Array(N)].map(()=>Array(N).fill(true)); // wall south of (r,c)
+{const seen=[...Array(N)].map(()=>Array(N).fill(false));const st=[[N-1,4]];seen[N-1][4]=true;
+  while(st.length){const [r,c]=st[st.length-1];
+    const nb=[[r-1,c],[r+1,c],[r,c-1],[r,c+1]].filter(([a,b])=>a>=0&&b>=0&&a<N&&b<N&&!seen[a][b]);
+    if(!nb.length){st.pop();continue}
+    const [a,b]=nb[Math.floor(rnd()*nb.length)];
+    if(a<r)h[a][c]=false;else if(a>r)h[r][c]=false;else if(b<c)v[r][b]=false;else v[r][c]=false;
+    seen[a][b]=true;st.push([a,b])}
+  for(let k=0;k<14;k++){const r=Math.floor(rnd()*(N-1)),c=Math.floor(rnd()*(N-1));if(rnd()<.5)v[r][c]=false;else h[r][c]=false}}
+const cx=c=>(c-(N-1)/2)*C, cz=r=>(r-(N-1)/2)*C;
+const open=(r,c,d)=>d==='N'?r>0&&!h[r-1][c]:d==='S'?r<N-1&&!h[r][c]:d==='W'?c>0&&!v[r][c-1]:c<N-1&&!v[r][c];
+
+const walls=[];
+const wallGeo=new THREE.BoxGeometry(T,HGT,C+T);
+function addWall(x,z,alongX){const m=new THREE.Mesh(wallGeo,wallMat);m.position.set(x,HGT/2,z);if(alongX)m.rotation.y=Math.PI/2;scene.add(m);
+  walls.push(alongX?{x,z,hw:(C+T)/2,hd:T/2}:{x,z,hw:T/2,hd:(C+T)/2})}
+for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+  if(c<N-1&&v[r][c])addWall(cx(c)+C/2,cz(r),false);
+  if(r<N-1&&h[r][c])addWall(cx(c),cz(r)+C/2,true);
+  if(c===0)addWall(-HALFW,cz(r),false);
+  if(c===N-1)addWall(HALFW,cz(r),false);
+  if(r===0)addWall(cx(c),-HALFW,true);
+  if(r===N-1)addWall(cx(c),HALFW,true);
+}
+// floor and ceiling tiles: streaks follow the corridor so they run into the dark like the sketch
+const flGeo=new THREE.PlaneGeometry(C,C).rotateX(-Math.PI/2);
+const ceGeo=new THREE.PlaneGeometry(C,C).rotateX(Math.PI/2);
+for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+  const ns=open(r,c,'N')||open(r,c,'S'),ew=open(r,c,'E')||open(r,c,'W');
+  const mat=ns&&ew?crMat:flMat,rot=ew&&!ns?Math.PI/2:0;
+  for(const [g,y] of [[flGeo,0],[ceGeo,HGT]]){const m=new THREE.Mesh(g,mat);m.position.set(cx(c),y,cz(r));m.rotation.y=rot;scene.add(m)}
+}
+
+// identical student reports drifting in the corridors
+const pc=document.createElement('canvas');pc.width=128;pc.height=176;
+const px=pc.getContext('2d');
+px.fillStyle='#d8d8d8';px.fillRect(0,0,128,176);
+px.fillStyle='#888';px.font='bold 14px sans-serif';px.fillText('รายงาน',38,22);
+for(let y=36;y<166;y+=9)px.fillRect(12,y,104-(y%27===0?30:0),3);
+const papers=new THREE.InstancedMesh(new THREE.PlaneGeometry(.6,.85),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(pc),transparent:true,opacity:.5,side:THREE.DoubleSide,depthWrite:false}),140);
+const pdata=[];const dummy=new THREE.Object3D();
+for(let i=0;i<140;i++){const r=Math.floor(rnd()*N),c=Math.floor(rnd()*N);pdata.push({x:cx(c)+(rnd()-.5)*5,y:1.5+rnd()*4.5,z:cz(r)+(rnd()-.5)*5,r:rnd()*6,s:.3+rnd()*.7})}
+scene.add(papers);
+
+// nodes
+const nodeCells=[[1,1],[3,7],[6,1]];
+const nodes=nodeCells.map(([r,c],i)=>{
+  const x=cx(c),z=cz(r),grp=new THREE.Group();grp.position.set(x,0,z);
+  const core=new THREE.Mesh(new THREE.OctahedronGeometry(1),new THREE.MeshBasicMaterial({color:0xffffff,wireframe:true}));core.position.y=2;
+  const inner=new THREE.Mesh(new THREE.OctahedronGeometry(.45),new THREE.MeshBasicMaterial({color:0xff1a2e}));inner.position.y=2;
+  const ring=new THREE.Mesh(new THREE.RingGeometry(1.5,1.7,48),new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.03;
+  const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,HGT,6,1,true),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.5}));shaft.position.y=HGT/2;
+  grp.add(core,inner,ring,shaft);scene.add(grp);
+  return {x,z,core,inner,ring,shaft,done:false,i};
+});
+
+// exit gate fills the corridor at the far end
+const gx=cx(4),gz=cz(0)-C/2+1;
+const gateMat=new THREE.MeshBasicMaterial({color:0xff1a2e});
+const gRing=new THREE.Mesh(new THREE.TorusGeometry(2.7,.12,8,64),gateMat);gRing.position.set(gx,3.2,gz);scene.add(gRing);
+const gFill=new THREE.Mesh(new THREE.CircleGeometry(2.6,48),new THREE.MeshBasicMaterial({color:0xff1a2e,transparent:true,opacity:.15,side:THREE.DoubleSide}));gFill.position.set(gx,3.2,gz);scene.add(gFill);
+
+// guards: white figures pacing a straight corridor, seeing only ahead, blocked by walls
+const VIEW=10,HALF=.5;
+function run(r,c,dr,dc,d){let n=0;while(open(r,c,d)){r+=dr;c+=dc;n++}return [r,c,n]}
+const guards=[[2,4],[4,2],[4,6],[6,5],[1,6],[7,2],[0,2]].map(([r,c],i)=>{
+  const [nr,nc,nn]=run(r,c,-1,0,'N'),[sr,sc,sn]=run(r,c,1,0,'S'),[wr,wc,wn]=run(r,c,0,-1,'W'),[er,ec,en]=run(r,c,0,1,'E');
+  const ends=nn+sn>=wn+en?[[nr,nc],[sr,sc]]:[[wr,wc],[er,ec]];
+  const g=new THREE.Group();
+  const white=new THREE.MeshBasicMaterial({color:0xffffff});
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(.18,.28,1.3,8),white);body.position.y=1.05;
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.22,12,10),white);head.position.y=1.95;
+  const legs=new THREE.Mesh(new THREE.BoxGeometry(.12,.5,.4),white);legs.position.y=.25;
+  const visor=new THREE.Mesh(new THREE.BoxGeometry(.1,.06,.34),new THREE.MeshBasicMaterial({color:0xff1a2e}));visor.position.set(.2,1.97,0);
+  const cone=new THREE.Mesh(new THREE.CircleGeometry(VIEW,24,-HALF,HALF*2),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.07,side:THREE.DoubleSide,depthWrite:false}));
+  cone.rotation.x=-Math.PI/2;cone.position.y=.05;
+  g.add(body,head,legs,visor,cone);scene.add(g);
+  const ax=cx(ends[0][1]),az=cz(ends[0][0]),bx=cx(ends[1][1]),bz=cz(ends[1][0]);
+  const len=Math.hypot(bx-ax,bz-az)||1;
+  return {g,cone,legs,ax,az,bx,bz,len,t:rnd(),dir:i%2?1:-1,wait:0,fx:1,fz:0};
+});
+function blocked(ax,az,bx,bz){
+  const n=Math.ceil(Math.hypot(bx-ax,bz-az)/.25);
+  for(let s=1;s<n;s++){const x=ax+(bx-ax)*s/n,z=az+(bz-az)*s/n;
+    for(const t of walls)if(Math.abs(x-t.x)<t.hw&&Math.abs(z-t.z)<t.hd)return true}
+  return false;
+}
+
+// --- state ---
+const S={trace:0,cog:100,ev:0,ai:0,mistakes:0,mode:'start',yaw:0,pitch:0,keys:{},near:null,t:0,glitch:2};
+cam.position.set(cx(4),1.7,cz(N-1));
+function log(t,sys){const p=document.createElement('p');p.textContent=t;if(sys)p.className='sys';$('log').append(p);while($('log').children.length>4)$('log').firstChild.remove();setTimeout(()=>p.remove(),9000)}
+function glitch(){for(const el of [$('fx'),renderer.domElement]){el.classList.remove('g');void el.offsetWidth;el.classList.add('g')}wallTex.offset.x=rnd()}
+
+// --- input ---
+addEventListener('keydown',e=>{
+  S.keys[e.code]=true;
+  if(S.mode==='play'&&e.code==='KeyE'&&S.near)openPuzzle(S.near);
+  else if(S.mode==='puzzle'&&e.code==='KeyQ')aiSolve();
+  else if(S.mode==='puzzle'&&e.code==='Escape')closePuzzle(false,'ถอนตัวจากโหนด');
+});
+addEventListener('keyup',e=>S.keys[e.code]=false);
+let drag=false;
+renderer.domElement.addEventListener('mousedown',()=>{drag=true;if(S.mode==='play')lock()});
+addEventListener('mouseup',()=>drag=false);
+addEventListener('mousemove',e=>{
+  if(S.mode!=='play')return;
+  if(document.pointerLockElement!==renderer.domElement&&!drag)return;
+  S.yaw-=e.movementX*.0022;S.pitch=Math.max(-1.4,Math.min(1.4,S.pitch-e.movementY*.0022));
+});
+function lock(){try{const r=renderer.domElement.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
+document.addEventListener('pointerlockchange',()=>{
+  if(!document.pointerLockElement&&S.mode==='play'){S.mode='pause';$('pause').style.display='grid'}
+});
+$('goBtn').onclick=()=>{$('start').style.display='none';$('hud').style.display='block';S.mode='play';lock();glitch();
+  log('เป้าหมาย: โหนดข้อมูล 3 จุด ลูกศรด้านบนชี้ทางให้',1);log('แสงบนพื้นคือสายตายาม อย่าเดินเข้าไป',1);log('ผู้ติดต่อ: ถ้าหลักฐานจริง คนทั้งประเทศต้องรู้')};
+$('resumeBtn').onclick=()=>{$('pause').style.display='none';S.mode='play';lock()};
+
+// --- puzzle ---
+const HEX=['1C','BD','55','E9','7A','FF','3E','0B'];
+let P=null;
+function openPuzzle(node){
+  S.mode='puzzle';document.exitPointerLock&&document.exitPointerLock();
+  const len=3+node.i;
+  const cells=Array.from({length:25},()=>HEX[Math.floor(Math.random()*HEX.length)]);
+  const seq=Array.from({length:len},()=>cells[Math.floor(Math.random()*25)]);
+  P={node,seq,cells,pos:0,time:20};
+  $('pzTitle').textContent='เจาะโหนด '+(node.i+1);
+  $('pzMsg').textContent=S.cog<40?'กดตามลำดับ':'กดรหัสในตารางให้ตรงตามลำดับ กดผิดร่องรอยจะขึ้น';
+  $('grid').innerHTML=cells.map((c,i)=>`<button data-i="${i}">${c}</button>`).join('');
+  drawSeq();
+  $('pz').style.display='grid';
+}
+function drawSeq(){
+  // low clarity hides parts of the target: the trap of relying on the helper
+  const hide=S.cog<70?(S.cog<40?2:1):0;
+  $('seq').innerHTML=P.seq.map((c,i)=>{
+    const hidden=i>=P.seq.length-hide&&i>=P.pos;
+    return `<span class="${i<P.pos?'done':''}">${hidden?'??':c}</span>`}).join('');
+}
+$('grid').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||!P)return;
+  if(b.textContent===P.seq[P.pos]){P.pos++;drawSeq();if(P.pos>=P.seq.length)closePuzzle(true,'เจาะสำเร็จ ได้หลักฐานมา 1 ชิ้น')}
+  else{S.trace=Math.min(100,S.trace+12);S.mistakes++;P.pos=0;b.classList.add('bad');setTimeout(()=>b.classList.remove('bad'),300);drawSeq();$('pzMsg').textContent='ผิด! ระบบสังเกตเห็นเรา เริ่มใหม่ตั้งแต่ตัวแรก';glitch()}
+});
+$('aiBtn').onclick=aiSolve;
+function aiSolve(){
+  if(!P)return;
+  S.ai++;S.cog=Math.max(0,S.cog-34);
+  const t=S.ai===1?'AI: เสร็จแล้ว ง่ายใช่ไหม ครั้งหน้าก็ให้ฉันทำนะ':S.ai===2?'AI: ไม่ต้องคิดเยอะหรอก ฉันจัดการเอง':'AI: เชื่อฉันสิ';
+  closePuzzle(true,t,true);
+}
+function closePuzzle(win,msg,ai){
+  const node=P.node;P=null;$('pz').style.display='none';
+  if(win){node.done=true;S.ev++;$('ev').firstChild.textContent=S.ev+' / 3 ';
+    node.core.material.color.set(0x3d5cff);node.ring.material.color.set(0x3d5cff);node.shaft.visible=false;node.inner.visible=false;
+    if(S.ev===3){gateMat.color.set(0xffffff);gFill.material.color.set(0xffffff);log('ประตูทางออกเปิดแล้ว',1)}}
+  log(msg,!ai);glitch();
+  if(S.mode==='end')return;
+  S.mode='pause';$('pause').style.display='grid';
+}
+
+function end(caught){
+  S.mode='end';document.exitPointerLock&&document.exitPointerLock();glitch();
+  $('hud').style.display='none';$('pz').style.display='none';$('end').style.display='grid';
+  if(caught){$('endT').textContent='ถูกตามรอย';$('endB').innerHTML='<p>ระบบรู้แล้วว่าเราเป็นใคร</p>';return}
+  $('endT').textContent='ออกจากชั้น 1';
+  const solo=3-Math.min(3,S.ai);
+  $('endB').innerHTML=`<p>เจาะเองได้ ${solo} โหนด · ให้ AI ทำแทน ${S.ai} ครั้ง · กดผิด ${S.mistakes} ครั้ง · ความคิดเหลือ ${Math.round(S.cog)}%</p>
+  <p>${S.ai>=2?'เราได้หลักฐานมาครบ แต่ไม่แน่ใจแล้วว่าตัวเองเข้าใจมันแค่ไหน':'เราได้หลักฐานมาครบ ด้วยมือของเราเอง'}</p>
+  <p>ในแฟ้มที่ 3 มีลายเซ็นดิจิทัลที่ไม่ควรอยู่ตรงนั้น... สิ่งที่เรากำลังทำ ถูกแล้วจริงหรอ?</p>`;
+}
+
+// --- loop ---
+const clock=new THREE.Clock();
+function collide(p){
+  const r=.45;
+  for(const t of walls){
+    const qx=Math.max(t.x-t.hw,Math.min(t.x+t.hw,p.x)),qz=Math.max(t.z-t.hd,Math.min(t.z+t.hd,p.z));
+    const dx=p.x-qx,dz=p.z-qz,d=Math.hypot(dx,dz);
+    if(d<r){if(d>1e-4){p.x=qx+dx/d*r;p.z=qz+dz/d*r}else{p.x+=r}}
+  }
+}
+function tick(){
+  requestAnimationFrame(tick);
+  const dt=Math.min(clock.getDelta(),.05);S.t+=dt;
+  for(let i=0;i<pdata.length;i++){const p=pdata[i];dummy.position.set(p.x,p.y+Math.sin(S.t*p.s+i)*.3,p.z);dummy.rotation.set(0,p.r+S.t*p.s*.3,Math.sin(S.t+i)*.1);dummy.updateMatrix();papers.setMatrixAt(i,dummy.matrix)}
+  papers.instanceMatrix.needsUpdate=true;
+  nodes.forEach(n=>{n.core.rotation.y+=dt;n.core.rotation.x+=dt*.5;n.core.position.y=n.inner.position.y=2+Math.sin(S.t*2+n.i)*.15;n.shaft.material.opacity=.3+Math.sin(S.t*6)*.2});
+  gRing.rotation.z+=dt*(S.ev===3?1.5:.2);
+  // the wall flickers on its own now and then
+  S.glitch-=dt;if(S.glitch<0){S.glitch=3+Math.random()*7;if(S.mode==='play')glitch()}
+  if(Math.random()<.02)wallTex.offset.x+=(Math.random()-.5)*.02;
+
+  let seen=false;
+  const sneak=!!S.keys.KeyC;
+  guards.forEach(d=>{
+    const gp=d.g.position;
+    const vx=cam.position.x-gp.x,vz=cam.position.z-gp.z,dist=Math.hypot(vx,vz);
+    const range=sneak?VIEW*.55:VIEW;
+    const inCone=S.mode==='play'&&dist<range&&(vx*d.fx+vz*d.fz)/(dist||1)>Math.cos(HALF)&&!blocked(gp.x,gp.z,cam.position.x,cam.position.z);
+    if(inCone){seen=true;d.fx=vx/dist;d.fz=vz/dist}
+    else if(d.wait>0){d.wait-=dt}
+    else{
+      d.t+=d.dir*dt*2.2/d.len;
+      if(d.t>1||d.t<0){d.t=Math.max(0,Math.min(1,d.t));d.dir*=-1;d.wait=1.2}
+      gp.x=d.ax+(d.bx-d.ax)*d.t;gp.z=d.az+(d.bz-d.az)*d.t;
+      d.fx=(d.bx-d.ax)/d.len*d.dir;d.fz=(d.bz-d.az)/d.len*d.dir;
+      d.legs.scale.y=.8+Math.abs(Math.sin(S.t*8))*.3;
+    }
+    d.g.rotation.y=Math.atan2(-d.fz,d.fx);
+    d.cone.material.opacity=inCone?.3:.07;d.cone.material.color.set(inCone?0xff1a2e:0xffffff);
+  });
+  if(seen&&!S.wasSeen){log('ยามเห็นเรา! หลบออกจากสายตา');glitch()}
+  S.wasSeen=seen;
+
+  if(S.mode==='play'){
+    const k=S.keys,run=(k.ShiftLeft||k.ShiftRight)&&!sneak,sp=run?11:sneak?3:6;
+    let f=(k.KeyW||k.ArrowUp?1:0)-(k.KeyS||k.ArrowDown?1:0),r=(k.KeyD||k.ArrowRight?1:0)-(k.KeyA||k.ArrowLeft?1:0);
+    const len=Math.hypot(f,r)||1;f/=len;r/=len;
+    const sy=Math.sin(S.yaw),cy=Math.cos(S.yaw);
+    cam.position.x+=(-sy*f+cy*r)*sp*dt;cam.position.z+=(-cy*f-sy*r)*sp*dt;
+    collide(cam.position);
+    const moving=f||r;
+    cam.position.y+=((sneak?1:1.7)+(moving?Math.sin(S.t*(run?14:9))*.05:0)-cam.position.y)*Math.min(1,dt*12);
+    S.trace+=((seen?30:0)+(run&&moving?1.2:.3))*dt;
+    if(S.trace>=100){S.trace=100;end(true)}
+    S.near=null;
+    for(const n of nodes)if(!n.done&&Math.hypot(cam.position.x-n.x,cam.position.z-n.z)<3)S.near=n;
+    $('prompt').style.display=S.near?'block':'none';
+    if(S.ev===3&&Math.hypot(cam.position.x-gx,cam.position.z-gz)<3)end(false);
+    // compass toward the nearest goal, only while we still think clearly
+    let tx=gx,tz=gz,best=1e9;
+    if(S.ev<3)for(const n of nodes)if(!n.done){const dd=Math.hypot(n.x-cam.position.x,n.z-cam.position.z);if(dd<best){best=dd;tx=n.x;tz=n.z}}
+    const bearing=Math.atan2(-(tx-cam.position.x),-(tz-cam.position.z));
+    $('compass').style.transform=`rotate(${-(bearing-S.yaw)}rad)`;
+    $('compass').style.opacity=S.cog>=70?1:0;
+  }
+  if(S.mode==='puzzle'&&P){P.time-=dt;$('timer').textContent=Math.max(0,P.time).toFixed(1);
+    if(P.time<=0){S.trace=Math.min(100,S.trace+25);closePuzzle(false,'หมดเวลา ร่องรอยพุ่งขึ้น');if(S.trace>=100)end(true)}}
+
+  cam.rotation.y=S.yaw;cam.rotation.x=S.pitch;
+  $('trace').querySelector('i').style.width=S.trace+'%';
+  $('cog').querySelector('i').style.width=S.cog+'%';
+  // lost clarity drains the colour from the world
+  renderer.domElement.style.filter=`saturate(${.2+S.cog/100*.8})`;
+  renderer.render(scene,cam);
+}
+tick();
+}
+</script>
+</body>
+</html>
