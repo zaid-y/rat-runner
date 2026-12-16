@@ -1,10 +1,13 @@
-// Leak: the school, the main map. Front yard and ground floor so far. The older six-room game opens with ?map=building.
+// Leak: the school, the main map: front yard, ground floor and second floor. The older six-room game opens with ?map=building.
 // Pure data in the same shape as LEVEL in level.js, so the same game code, guards and cameras run on it.
 // Layout from the design notes of 17 December 2026, moved so the middle is 0: x = notes x - 25, z = notes z - 26.
 //   z -26 to -18   rooms: Classroom | Staff room | middle stairs (locked) | Computer room | School office | side stairs
 //   z -18 to -14.5 corridor, with a low wall toward the yard
 //   z -14.5 to 22  yard: flagpole, covered walkway, football field, bushes along the west wall; school gate at z 22
-// Way through: gate -> behind the bushes -> Classroom -> Staff room (teacher card) -> corridor -> side stairs.
+// The second floor is the same shape, drawn 60 further north (z - 60) so it needs no new rules: the stairs just move you.
+//   rooms: Server room | Document room | middle stairs (locked) | Head's office | Lab (a teacher sits there) | side stairs
+// Way through: gate -> behind the bushes -> Classroom -> Staff room (teacher card) -> side stairs -> Head's office (door
+// code) -> Server room (one computer, all 6 maze floors) -> middle stairs -> flag square -> out of the gate.
 
 import { hWall, vWall } from './level.js';
 
@@ -15,13 +18,21 @@ const tree = (x, z) => ({ kind: 'tree', x, z, w: 0.8, d: 0.8, h: H });
 const desk = (x, z) => ({ kind: 'desk', x, z, w: 1.2, d: 0.6, h: 0.75 });
 const computer = (x, z) => ({ kind: 'computer', x, z, w: 1.2, d: 0.6, h: 0.75 });
 const cabinet = (x, z, w, d) => ({ kind: 'cabinet', x, z, w, d, h: H });
+const rack = (x, z, w, d) => ({ kind: 'rack', x, z, w, d, h: H });
+
+// The second floor, in ground floor numbers. up() moves things there.
+const UP = -60, up = (list) => list.map((o) => ({ ...o, z: o.z + UP }));
 
 export const SCHOOL = {
   wallHeight: H,
-  navBounds: { x1: -30, z1: -27, x2: 30, z2: 28 },
+  navBounds: { x1: -30, z1: -87, x2: 30, z2: 28 },
+  upstairs: -55,                                       // z below this is the second floor
+  slabs: [{ x: 0, z: 0, w: 100, d: 100 }, { x: 0, z: -80.2, w: 56, d: 14 }],
   stageStarts: [
     { x: -19.4, z: 25, face: Math.PI },                // outside the school gate
     { x: -12.5, z: -24.5, face: R90 },                 // with the card: the quiet corner of the staff room
+    { x: 2.2, z: -84.5, face: R90 },                    // with the door code: the head's office
+    { x: -20, z: -83.5, face: 0 },                     // with the files: the server room
   ],
 
   walls: [
@@ -33,11 +44,18 @@ export const SCHOOL = {
     ...vWall(-25, -26, -18), ...vWall(-15, -26, -18, [[-23, -21]]), ...vWall(-5, -26, -18), ...vWall(1, -26, -18),
     ...vWall(11, -26, -18, [[-23, -21]]), ...vWall(21, -26, -18), ...vWall(26, -26, -18),
     ...vWall(-27, -18, -14.1), ...vWall(27, -18, -14.1), // ends of the corridor
+    ...up([                                            // second floor
+      ...hWall(-26, -25.2, 26.2),
+      ...hWall(-18, -27, 27, [[-21, -19], [-9, -7], [-3, -1], [4, 6], [17, 19], [22.5, 24.5]]),
+      ...vWall(-25, -26, -18), ...vWall(-15, -26, -18, [[-23, -21]]), ...vWall(-5, -26, -18), ...vWall(1, -26, -18),
+      ...vWall(11, -26, -18, [[-23, -21]]), ...vWall(21, -26, -18), ...vWall(26, -26, -18),
+      ...vWall(-27, -18, -14.1), ...vWall(27, -18, -14.1),
+    ]),
   ],
 
   // Cover blocks movement and sight. Things without a `kind` are plain stone blocks.
   cover: [
-    ...hWall(-14.3, -27, 27, [[-26.5, -23.5], [-20, -17], [-2, 2], [12, 15]]).map((w) => ({ ...w, h: 1.2 })),  // corridor wall
+    ...hWall(-14.3, -27, 27, [[-26.5, -23.5], [-20, -17], [-4, 2], [12, 15]]).map((w) => ({ ...w, h: 1.2 })),  // corridor wall
     bush(13.5, 7), bush(5.2, 6.5), bush(-2.3, 5.5), bush(-9.3, 5.5),
     { kind: 'booth', x: -9, z: 18.5, w: 3, d: 3, h: H },
     { x: -6.5, z: -7, w: 2.5, d: 1, h: 1.2 }, { x: 6.5, z: -7, w: 2.5, d: 1, h: 1.2 },   // planters on the flag square
@@ -45,6 +63,13 @@ export const SCHOOL = {
     cabinet(-24.3, -22, 0.8, 3),                       // Classroom
     cabinet(-10, -22, 4, 0.8),                         // Staff room
     cabinet(20.3, -23.5, 0.8, 3), { x: 15, z: -21, w: 5, d: 0.8, h: 1.2 },   // School office: shelf and counter
+    ...up([
+      ...hWall(-14.3, -27, 27).map((w) => ({ ...w, h: 1.2 })),                   // balcony wall, no gaps
+      rack(-23.6, -21.5, 0.8, 4), rack(-16.6, -24.5, 0.8, 2), rack(-18.5, -20.6, 2.6, 0.8),   // Server room
+      cabinet(-12.6, -20.6, 3, 0.8), cabinet(-9.5, -23.2, 4, 0.8),               // Document room
+      { x: 4.6, z: -21.6, w: 3, d: 0.9, h: 1.2 },                                // Head's office: the big desk
+      { x: 15.5, z: -21.6, w: 5, d: 0.8, h: 1.2 },                               // Lab bench
+    ]),
   ],
 
   // Props block movement but not sight.
@@ -59,6 +84,7 @@ export const SCHOOL = {
     desk(-12.5, -20), desk(-6.5, -20),                                            // Staff room
     ...row([2.8, 5.2, 7.6], [-24.6, -21.6], computer),                            // Computer room
     desk(14, -24.6), desk(17, -24.6),                                             // School office
+    ...up([desk(-13, -24.8), computer(13.2, -24.8), computer(18.8, -24.8)]),
   ],
 
   // Flat areas drawn on the ground. No collisions.
@@ -70,41 +96,79 @@ export const SCHOOL = {
 
   doors: [
     { x: 23.5, z: -18, w: 2, d: 0.4, h: H, after: 0, prompt: 'Locked. It needs a teacher card. Look in the staff room.' },
-    { x: -2, z: -18, w: 2, d: 0.4, h: H, after: Infinity, prompt: 'Locked from the inside. Use the side stairs on the right.' },
+    { x: -2, z: -18, w: 2, d: 0.4, h: H, after: 2, prompt: 'Locked from the inside. Use the side stairs on the right.' },
+    ...up([
+      { x: -20, z: -18, w: 2, d: 0.4, h: H, after: 1, prompt: 'Server room. It needs a door code. The head of the school must have it.' },
+      { x: -15, z: -22, w: 0.4, d: 2, h: H, after: 1, prompt: 'Server room. It needs a door code. The head of the school must have it.' },
+      { x: -2, z: -18, w: 2, d: 0.4, h: H, after: 2, prompt: 'The middle stairs. The lock is run by the server.' },
+    ]),
   ],
 
-  terminals: [{ card: true, x: -6, z: -24, face: -R90, prompt: 'E to take the teacher card' }],
-  uplink: { stairs: true, x: 23.5, z: -24.2, w: 3, d: 3, face: 0, stand: 2.3 },
+  // Things to use with E, in this order. take: you get it at once. deep: the computer that leads down all 6 maze floors.
+  terminals: [
+    { take: 'card', x: -5.9, z: -24, face: -R90, prompt: 'E to take the teacher card' },
+    { take: 'board', x: 6, z: -25.4 + UP, face: 0, prompt: 'E to copy the door code' },
+    { deep: true, x: -20, z: -25.2 + UP, face: 0, prompt: 'E to jack into the school server' },
+  ],
+  uplink: { exit: true, x: -18.4, z: 24.6, face: 0 },                  // the way out, once you have the files
+
+  // Stairs: stand on the ring and press E. `to` is the number of the stairs you come out of.
+  stairs: [
+    { x: 23.5, z: -24.2, w: 3, d: 3, to: 1, prompt: 'E to go up' },
+    { x: 23.5, z: -24.2 + UP, w: 3, d: 3, to: 0, down: true, prompt: 'E to go down' },
+    { x: -2, z: -24.2 + UP, w: 3, d: 3, to: 3, down: true, prompt: 'E to go down' },
+    { x: -2, z: -24.2, w: 3, d: 3, to: 2, prompt: 'E to go up' },
+  ],
 
   guards: [
     { path: [[-14, -12.3], [10, -12.3], [10, -4], [-14, -4]] },        // round the flag square
     { path: [[-12, 14], [-4, 14]] },                                   // by the gate booth
     { path: [[-24, -16.2], [24, -16.2]] },                             // corridor
+    { path: [[15, -16.2 + UP], [-24, -16.2 + UP]] },                   // second floor corridor: turns back before the stairs
+    { teacher: true, path: [[16, -24.8 + UP]], face: 0, swing: 0.9, hear: 6 },   // sits in the lab with good ears
   ],
   cameras: [
     { x: -14, z: 11, face: -R90 },                                     // watches the walkway inside the gate
     { x: 26.2, z: -15.2, face: -R90 },                                 // watches the side stairs door
+    { x: 13, z: -15 + UP, face: -R90 },                                // second floor: watches the head's office door
+    { x: -26.2, z: -15.2 + UP, face: R90 },                            // and the server room door
   ],
 
   // Place names for the top of the screen: the first one you stand in.
   areas: [
-    ['Classroom', -25, -15, -26, -18], ['Staff room', -15, -5, -26, -18], ['Computer room', 1, 11, -26, -18],
+    ['Server room', -25, -15, -86, -78], ['Document room', -15, -5, -86, -78], ['Middle stairs', -5, 1, -86, -78],
+    ["Head's office", 1, 11, -86, -78], ['Lab', 11, 21, -86, -78], ['Side stairs', 21, 26, -86, -78], ['Upstairs corridor', -27, 27, -78, -74],
+    ['Classroom', -25, -15, -26, -18], ['Staff room', -15, -5, -26, -18], ['Middle stairs', -5, 1, -26, -18], ['Computer room', 1, 11, -26, -18],
     ['School office', 11, 21, -26, -18], ['Side stairs', 21, 26, -26, -18], ['Corridor', -27, 27, -18, -14.3],
     ['School yard', -29, 29, -14.3, 22], ['School gate', -50, 50, -50, 50],
   ],
 
   text: {
-    start: 'Goal: get into the school at night. Get past the gate, take the teacher card from the staff room, then reach the side stairs at the right end of the corridor. If the detection bar fills, you are caught.',
+    start: "Goal: get into the school at night and reach the server. Take the teacher card from the staff room, go up the side stairs, find the server room code in the head's office, and jack in. Then get out through the gate with the files. If the detection bar fills, you are caught.",
+    keyE: 'take things, use stairs, jack in',
     intro: [
       'You heard it too, right? The university and the government want everyone hooked on AI. The proof is on a server on the second floor of this school.',
       'The side stairs need a teacher card, and the staff room has one. The camera watches the walkway, so try the bushes by the left wall.',
     ],
-    item: { who: 'CARD', text: 'Teacher card: opens the side stairs.', ghost: 'Good. The side stairs are at the right end of the corridor. The rooms next to it are joined, so you can stay off the corridor.' },
-    keyE: 'take the card / go up the stairs',
-    goal: ['find the teacher card in the staff room', 'reach the side stairs'],
-    retry: ['Again, from the gate. Stay out of their sight.', 'You still have the card. The side stairs are at the right end of the corridor.'],
-    caught: ['Security has you. Try again from the school gate.', 'Security has you. You keep the teacher card and start again in the staff room.'],
-    exit: 'E to go up the stairs',
-    end: { title: 'You made it upstairs', text: 'The second floor and the server room are not built yet. To play the hacking floors and the endings, choose Six rooms.', question: 'Was it too easy, too hard, or unclear anywhere?' },
+    // One per thing in `terminals`.
+    items: [
+      { who: 'CARD', text: 'Teacher card: opens the side stairs.', ghost: 'Good. The side stairs are at the right end of the corridor. The rooms next to it are joined, so you can stay off the corridor.' },
+      { who: 'CODE', text: 'Written on the board for everyone to see: the server room code.', ghost: 'People are always the weakest lock. The server room is at the far left end.' },
+      { who: 'DOOR', text: 'The server opened the middle stairs.', ghost: '...You were not meant to open that last one. Forget it. Take the middle stairs and run for the gate. They know someone is here.' },
+    ],
+    upstairs: "A teacher sits in the lab next door and hears very well, so sneak there. Or wait out the cameras in the corridor. You want the head's office.",
+    // [on the ground floor, upstairs], by how many of the things you have.
+    goal: [
+      ['find the teacher card in the staff room', 'go back down'],
+      ['take the side stairs on the right', "find the server room code in the head's office"],
+      ['go back up the side stairs', 'reach the server room on the far left'],
+      ['get out through the gate', 'go down the middle stairs'],
+    ],
+    retry: 'You keep what you found. Stay out of their sight.',
+    caught: 'Security has you. You keep what you found and start again from the last safe place.',
+    caughtFirst: 'Security has you. Try again from the school gate.',
+    leave: 'The gate is right there. Step onto the ring to get out.',
+    choice: 'You are out',
+    deleteTitle: 'The screen goes dark',
   },
 };

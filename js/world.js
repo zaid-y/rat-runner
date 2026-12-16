@@ -59,7 +59,8 @@ export function createWorld(level, opts = {}) {
     ...fixedSight,
     ...level.terminals.map((t) => { const [w, d] = deskSize(t.face); return box(t.x, t.z, w, d); }),
     ...(level.props || []).map((o) => box(o.x, o.z, o.w, o.d)),       // low or thin things: they block the way, not the view
-    box(level.uplink.x, level.uplink.z, level.uplink.w || 2.4, level.uplink.d || 2.4),
+    ...(level.stairs || []).map((o) => box(o.x, o.z, o.w, o.d)),
+    ...(level.uplink.exit ? [] : [box(level.uplink.x, level.uplink.z, 2.4, 2.4)]),
   ];
   let sight = fixedSight, solid = fixedSolid;
 

@@ -71,7 +71,9 @@
 //   createProp(o)              one thing from SCHOOL.cover or SCHOOL.props, by o.kind, o.w x o.h x o.d. No kind: a stone block.
 //   createGround(o)            a flat area, no height: 'path' (pale slabs) or 'field' (football pitch lines).
 //   createCardDesk()           desk like createTerminal with a glowing card. setState('done') takes the card away.
-//   createStairs(w, d)         steps going up toward -z, with a blue light. setProgress() does nothing.
+//   createBoard()              whiteboard on legs with a code on it, faces +z. setState('done') dims it.
+//   createStairs(w, d, down)   steps going up (or, with down, dark steps going down) toward -z, with a blue light.
+//   createTeacher()            sits on a chair, 1.4 tall, faces +z, with a small light like a guard.
 //
 // MODELS: the hamster, the cat guards and the 4 maze enemies load from models/*.glb. If one fails to load (or takes over 10 s), a
 // warning goes to the browser console and that piece uses its old block shape, with the same userData hooks.
@@ -1417,6 +1419,14 @@ const PROPS = {
     [MAZE_MAT.redMetal, MAZE_MAT.paper, MAT.hood, MAT.hood, MAZE_MAT.paper, MAZE_MAT.redMetal]          // red, white, blue, white, red
       .forEach((m, i) => g.add(block(m, 1.8, 0.2, 0.04, 0.95, h - 0.2 - i * 0.2, 0)));
   },
+  rack: (g, { w, h, d }) => {
+    g.add(block(MAT.cloth, w, h, d, 0, h / 2, 0));
+    const wide = w > d, long = Math.max(w, d), n = Math.round(long / 0.5);
+    for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) for (const side of [-1, 1]) {      // server lights on both long sides
+      const s = -long / 2 + (i + 0.5) * (long / n);
+      g.add(block((i + j) % 4 ? MAT.ledInfo : MAT.lantern, wide ? 0.2 : 0.03, 0.04, wide ? 0.03 : 0.2, wide ? s : side * w / 2, 0.5 + j * 0.35, wide ? side * d / 2 : s, false));
+    }
+  },
   podium: (g, { w, h, d }) => {
     g.add(block(MAT.stoneMid, w, 0.2, d, 0, 0.1, 0), block(MAT.stoneFar, 0.6, h, 0.4, 0, h / 2, 0), block(MAT.lantern, 0.06, 0.16, 0.06, 0, h + 0.08, 0, false));
   },
@@ -1491,18 +1501,51 @@ export function createCardDesk() {
   return root;
 }
 
-export function createStairs(w = 3, d = 3) {
+export function createBoard() {
+  const root = new THREE.Group();
+  root.name = 'board';
+  const map = pixelTexture(drawCanvas(28, 14, (g) => {
+    g.fillStyle = H_BG; g.fillRect(0, 0, 28, 14);
+    drawText(g, '306:17', 3, 4, '#ffffff');
+    g.fillRect(3, 11, 18, 1);
+  }));
+  const face = glow(PALETTE.lantern, { map });
+  for (const x of [-0.62, 0.62]) root.add(block(MAT.stoneFar, 0.08, 1.9, 0.08, x, 0.95, 0));
+  root.add(block(MAT.stoneMid, 1.4, 0.8, 0.08, 0, 1.4, 0));
+  const front = block(face, 1.28, 0.68, 0.02, 0, 1.4, 0.05, false);
+  root.add(front);
+  const light = lamp(PALETTE.lantern, LIGHT.terminal.strength, LIGHT.terminal.range);
+  light.position.set(0, 1.4, 0.6);
+  root.add(light);
+  root.userData.setState = (state) => face.color.set(PALETTE.lantern).multiplyScalar(state === 'done' ? 0.4 : 1);
+  return root;
+}
+
+export function createTeacher() {
+  const root = new THREE.Group();
+  root.name = 'teacher';
+  root.add(block(MAT.stoneFar, 0.5, 0.06, 0.5, 0, 0.45, -0.05), block(MAT.stoneFar, 0.5, 0.7, 0.06, 0, 0.8, -0.3), block(MAT.stoneFar, 0.08, 0.45, 0.08, 0, 0.22, -0.05));   // chair
+  for (const x of [-0.13, 0.13]) root.add(block(MAT.cloth, 0.18, 0.18, 0.5, x, 0.56, 0.12), block(MAT.cloth, 0.16, 0.5, 0.16, x, 0.25, 0.34));   // legs
+  root.add(block(MAZE_MAT.paper, 0.46, 0.5, 0.28, 0, 0.88, -0.08), block(MAZE_MAT.redMetal, 0.07, 0.32, 0.02, 0, 0.92, 0.07));                  // shirt and tie
+  root.add(block(MAT.stone, 0.28, 0.28, 0.26, 0, 1.28, -0.06), block(MAT.cloth, 0.32, 0.12, 0.3, 0, 1.44, -0.08), block(MAT.lantern, 0.26, 0.07, 0.02, 0, 1.3, 0.08, false));   // head, hair, glasses
+  const light = lamp(PALETTE.lantern, LIGHT.guard.strength, LIGHT.guard.range);
+  light.position.set(0, 1.2, 0.5);
+  root.add(light);
+  return root;
+}
+
+export function createStairs(w = 3, d = 3, down = false) {
   const root = new THREE.Group();
   root.name = 'stairs';
   const n = 6;
   for (let i = 0; i < n; i++) {
-    const h = (i + 1) * 0.32, z = d / 2 - (i + 0.5) * (d / n);
-    root.add(block(i % 2 ? MAT.stoneMid : MAT.stone, w, h, d / n, 0, h / 2, z), block(MAT.info, w, 0.03, 0.04, 0, h, z + d / n / 2, false));
+    const h = down ? 0.02 : (i + 1) * 0.32, z = d / 2 - (i + 0.5) * (d / n);
+    const mat = down ? [MAT.stoneMid, MAT.stoneFar, MAT.cloth, MAT.floorSide, MAZE_MAT.pit, MAZE_MAT.pit][i] : i % 2 ? MAT.stoneMid : MAT.stone;   // darker = deeper
+    root.add(block(mat, w, h, d / n, 0, h / 2, z), block(MAT.info, w, 0.03, 0.04, 0, h, z + d / n / 2, false));
   }
   const light = lamp(PALETTE.info, LIGHT.terminal.strength, LIGHT.terminal.range);
   light.position.set(0, 2.2, d / 2);
   root.add(light);
-  root.userData.setProgress = () => {};
   return root;
 }
 
