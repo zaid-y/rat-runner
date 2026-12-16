@@ -1,5 +1,5 @@
-// Leak: the school, the main map: front yard, ground floor and second floor. The older six-room game opens with ?map=building.
-// Pure data in the same shape as LEVEL in level.js, so the same game code, guards and cameras run on it.
+// Leak: the school, the game's map: front yard, ground floor and second floor. Pure data, no Three.js and no page, so
+// node can check it. face = rotation.y; an object with face a looks toward (sin a, cos a).
 // Layout from the design notes of 17 December 2026, moved so the middle is 0: x = notes x - 25, z = notes z - 26.
 //   z -26 to -18   rooms: Classroom | Staff room | middle stairs (locked) | Computer room | School office | side stairs
 //   z -18 to -14.5 corridor, with a low wall toward the yard
@@ -9,9 +9,19 @@
 // Way through: gate -> behind the bushes -> Classroom -> Staff room (teacher card) -> side stairs -> Head's office (door
 // code) -> Server room (one computer, all 6 maze floors) -> middle stairs -> flag square -> out of the gate.
 
-import { hWall, vWall } from './level.js';
+const H = 2, R90 = Math.PI / 2;      // wall height
+const T = 0.4;                        // wall thickness
 
-const H = 2, R90 = Math.PI / 2;
+// Splits the line a..b into pieces, leaving the gaps [g1, g2] open.
+function pieces(a, b, gaps) {
+  const out = [];
+  let s = a;
+  for (const [g1, g2] of gaps) { if (g1 > s) out.push([s, g1]); s = g2; }
+  if (b > s) out.push([s, b]);
+  return out;
+}
+const hWall = (z, x1, x2, gaps = []) => pieces(x1, x2, gaps).map(([a, b]) => ({ x: (a + b) / 2, z, w: b - a, d: T, h: H }));
+const vWall = (x, z1, z2, gaps = []) => pieces(z1, z2, gaps).map(([a, b]) => ({ x, z: (a + b) / 2, w: T, d: b - a, h: H }));
 const row = (xs, zs, make) => zs.flatMap((z) => xs.map((x) => make(x, z)));
 const bush = (z, d) => ({ kind: 'bush', x: -25, z, w: 1.2, d, h: 1.2 });
 const tree = (x, z) => ({ kind: 'tree', x, z, w: 0.8, d: 0.8, h: H });
@@ -110,7 +120,7 @@ export const SCHOOL = {
     { take: 'board', x: 6, z: -25.4 + UP, face: 0, prompt: 'E to copy the door code' },
     { deep: true, x: -20, z: -25.2 + UP, face: 0, prompt: 'E to jack into the school server' },
   ],
-  uplink: { exit: true, x: -18.4, z: 24.6, face: 0 },                  // the way out, once you have the files
+  exit: { x: -18.4, z: 24.6 },                                         // the way out, once you have the files
 
   // Stairs: stand on the ring and press E. `to` is the number of the stairs you come out of.
   stairs: [
@@ -144,8 +154,6 @@ export const SCHOOL = {
   ],
 
   text: {
-    start: "Goal: get into the school at night and reach the server. Take the teacher card from the staff room, go up the side stairs, find the server room code in the head's office, and jack in. Then get out through the gate with the files. If the detection bar fills, you are caught.",
-    keyE: 'take things, use stairs, jack in',
     intro: [
       'You heard it too, right? The university and the government want everyone hooked on AI. The proof is on a server on the second floor of this school.',
       'The side stairs need a teacher card, and the staff room has one. The camera watches the walkway, so try the bushes by the left wall.',
@@ -168,7 +176,5 @@ export const SCHOOL = {
     caught: 'Security has you. You keep what you found and start again from the last safe place.',
     caughtFirst: 'Security has you. Try again from the school gate.',
     leave: 'The gate is right there. Step onto the ring to get out.',
-    choice: 'You are out',
-    deleteTitle: 'The screen goes dark',
   },
 };

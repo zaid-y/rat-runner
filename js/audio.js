@@ -70,7 +70,6 @@ export const sfx = {
   seen: (a) => tone(500 + 700 * a, 0.05, 'square', 0.07),
   alarm: () => { for (let i = 0; i < 4; i++) tone(i % 2 ? 620 : 880, 0.22, 'sawtooth', 0.1, 0, i * 0.24); },
   siren: () => tone(660, 0.5, 'sawtooth', 0.05, 990),
-  upload: (p) => tone(300 + 700 * p, 0.06, 'triangle', 0.1),
   caught: () => { tone(420, 0.6, 'sawtooth', 0.2, 90); tone(300, 0.7, 'square', 0.1, 70, 0.1); },
   choice: () => [392, 494, 587].forEach((f, i) => tone(f, 0.5, 'triangle', 0.12, 0, i * 0.05)),
   ending: (leak) => (leak ? [523, 659, 784, 988] : [440, 392, 330, 262]).forEach((f, i) => tone(f, 0.6, 'sine', 0.14, 0, i * 0.22)),

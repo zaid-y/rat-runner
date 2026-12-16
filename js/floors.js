@@ -1,6 +1,6 @@
 // Leak: the 6 round floors inside the terminals (part 2). Pure data, no Three.js, so node can check it.
-// From the "Swiss cheese, 6 layers" plan board. You go down from floor 6 to floor 1: building stage 1 leads to
-// floor 6, stage 2 to floor 5, and so on. Each floor is round. x runs left to right, -z is "north" (ahead of you
+// From the "Swiss cheese, 6 layers" plan board. You go down from floor 6 to floor 1: the school server
+// starts at floor 6, and each hole leads one floor down. Each floor is round. x runs left to right, -z is "north" (ahead of you
 // when you arrive). face = rotation.y; something with face a looks toward (sin a, cos a).
 //
 // On every floor: walk over the gears to pick them up. With all of them, the hole opens. Crack its lock with the node
@@ -78,5 +78,5 @@ export const FLOORS = {
   },
 };
 
-// Building stage (0..5) to floor number (6..1).
+// Floors already done (0..5) to floor number (6..1).
 export const floorForStage = (stage) => 6 - stage;

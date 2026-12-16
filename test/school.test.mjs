@@ -8,7 +8,7 @@ const w = createWorld(L);
 let bad = 0;
 const fail = (m) => { bad++; console.log('PROBLEM', m); };
 const beside = (t) => [t.x + Math.sin(t.face), t.z + Math.cos(t.face)], ring = (s) => [s.x, s.z + s.d / 2 + 0.8];
-const [card, board, server] = L.terminals.map(beside), [up1, up2, mid2, mid1] = L.stairs.map(ring), gate = L.stageStarts[0], out = [L.uplink.x, L.uplink.z];
+const [card, board, server] = L.terminals.map(beside), [up1, up2, mid2, mid1] = L.stairs.map(ring), gate = L.stageStarts[0], out = [L.exit.x, L.exit.z];
 
 L.guards.forEach((g, gi) => g.path.forEach(([x, z], i) => {
   const [x2, z2] = g.path[(i + 1) % g.path.length];

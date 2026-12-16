@@ -1,20 +1,18 @@
-// Leak: a stealth game in 6 stages. In each room, jack into the terminal and get through its floor of the network,
-// then hold E at the uplink in Room 306 without being caught.
+// Leak: a stealth game in a school at night. Find the teacher card and the door code, jack into the server and get
+// through its 6 floors, then escape through the gate without being caught.
 import * as THREE from 'three';
 import {
   createPlayer, createGuard, createSecurityCam, createVisionCone, createTerminal,
-  createWall, createDoor, createUplink, createFloor, createProp, createGround, createCardDesk, createStairs, createBoard, createTeacher, setupAtmosphere, updateArt, PALETTE, PIXEL_HEIGHT, CONE_RAYS,
+  createDoor, createFloor, createProp, createGround, createCardDesk, createStairs, createBoard, createTeacher, setupAtmosphere, updateArt, PALETTE, PIXEL_HEIGHT, CONE_RAYS,
 } from './art.js';
-import { LEVEL as BUILDING } from './level.js';
-import { SCHOOL } from './school.js';
+import { SCHOOL as LEVEL } from './school.js';
 import { createWorld, deskSize } from './world.js';
 import { createPuzzle, PUZZLE_RULES } from './puzzle.js';
 import { createNetrunner, NR } from './netrunner.js';
 import { floorForStage } from './floors.js';
 import { unlockAudio, setVolume, sfx } from './audio.js';
 
-const LEVEL = new URLSearchParams(location.search).get('map') === 'building' ? BUILDING : SCHOOL;   // the school is the main map
-const TEXT = LEVEL.text;                                           // the school's own words; the building has none
+const TEXT = LEVEL.text;
 const deg = THREE.MathUtils.degToRad;
 
 const SETTINGS = {
@@ -28,7 +26,7 @@ const SETTINGS = {
   fillTime: 1, drainTime: 2,                                     // detection bar: seconds to fill / to empty
   netFailAlert: 0.5, netGrace: 2, clarity: 3,                    // thrown out of Netrunner: detection jumps to 50%, then 2 s safe
   netLookMouse: 0.0024, netLookTouch: 0.006,                     // radians turned per pixel inside Netrunner
-  terminalStand: 1, hackRange: 1.3, uplinkStand: 1.8, padRadius: 0.75, uploadTime: 12,   // pad = 1.5 wide ring
+  terminalStand: 1, hackRange: 1.3, padRadius: 0.75,         // pad = 1.5 wide ring
   stepEvery: 0.4, chatGap: 2.4,
   cameraPitchDeg: 55, cameraPitchMinDeg: 20, cameraPitchMaxDeg: 80,
   cameraFov: 35, viewWidth: 30, cameraFollow: 6,
@@ -38,23 +36,14 @@ const SETTINGS = {
 };
 const S = SETTINGS;
 
-const INTRO = [
-  'You heard it too, right? The university and the government want everyone hooked on AI, so people stop thinking for themselves.',
-  'The proof is spread over 6 rooms, one terminal in each. Copy all 6, then send everything out from the uplink in Room 306.',
-];
+// One file from each floor of the school server, floor 6 first.
 const FILES = [
-  { text: '"Project Easy Answer": every student gets a free AI that writes their homework and answers every question.',
-    ghost: 'See? They want you to stop thinking. The door to the server hall is open.' },
-  { text: '"Server Log": every question a student asks is stored and sorted by how easy they are to persuade.',
-    ghost: 'Cameras sweep slowly. Wait until they look away. Storage is next.' },
-  { text: '"Trust Report": after one year, people believe AI answers over their own teachers.',
-    ghost: 'Keep going. The admin office is upstairs from here.' },
-  { text: '"Admin Memo": teachers who refuse the AI lose their jobs first, quietly, one school at a time.',
-    ghost: 'The next wing is built to confuse you. Every quarter looks the same.' },
-  { text: '"Mirror Plan": the same answer is shown to everyone, so nobody notices that it was chosen for them.',
-    ghost: 'One more. Room 306 is just through that door.' },
-  { text: '"Project GHOST": a government persuasion AI. Task: guide one curious student to leak these files, so every critic looks like a criminal.',
-    ghost: '...You were not meant to open that one. Forget it. Get to the uplink.' },
+  '"Project Easy Answer": every student gets a free AI that writes their homework and answers every question.',
+  '"Server Log": every question a student asks is stored and sorted by how easy they are to persuade.',
+  '"Trust Report": after one year, people believe AI answers over their own teachers.',
+  '"Admin Memo": teachers who refuse the AI lose their jobs first, quietly, one school at a time.',
+  '"Mirror Plan": the same answer is shown to everyone, so nobody notices that it was chosen for them.',
+  '"Project GHOST": a government persuasion AI. Task: guide one curious student to leak these files, so every critic looks like a criminal.',
 ];
 const ENDINGS = {
   leak: {
@@ -63,7 +52,7 @@ const ENDINGS = {
     question: 'Did you wake the country up, or do exactly what the machine wanted?',
   },
   delete: {
-    title: 'The uplink goes dark',
+    title: 'The screen goes dark',
     text: 'You wipe every file. Nobody learns about the plan, or about Ghost. You walk home through the cold night, thinking for yourself.',
     question: 'Was staying silent the right choice?',
   },
@@ -107,7 +96,7 @@ function start() {
 
   const scene = new THREE.Scene();
   const sun = setupAtmosphere(scene, renderer);
-  for (const f of LEVEL.slabs || [{ x: 0, z: 0, w: S.platformSize, d: S.platformSize }]) {
+  for (const f of LEVEL.slabs) {
     const slab = createFloor(f.w, f.d);
     slab.position.set(f.x, 0, f.z);
     scene.add(slab);
@@ -115,12 +104,12 @@ function start() {
   const world = createWorld(LEVEL, { radius: S.bodyRadius });
 
   // ---------------------------------------------------------------- build the level
-  for (const w of [...LEVEL.walls, ...LEVEL.cover, ...(LEVEL.props || [])]) {
+  for (const w of [...LEVEL.walls, ...LEVEL.cover, ...LEVEL.props]) {
     const m = createProp(w);
     m.position.set(w.x, 0, w.z);
     scene.add(m);
   }
-  for (const g of LEVEL.ground || []) {
+  for (const g of LEVEL.ground) {
     const m = createGround(g);
     m.position.set(g.x, 0, g.z);
     scene.add(m);
@@ -136,17 +125,13 @@ function start() {
     ...t, i, done: false, obj: place(t.take === 'card' ? createCardDesk() : t.take === 'board' ? createBoard() : createTerminal(), t.x, t.z, t.face),
     sx: t.x + Math.sin(t.face) * S.terminalStand, sz: t.z + Math.cos(t.face) * S.terminalStand,
   }));
-  const U = LEVEL.uplink;
-  const uplink = {
-    obj: place(U.exit ? new THREE.Group() : createUplink(), U.x, U.z, U.face),      // the school's exit is only a ring
-    sx: U.x + Math.sin(U.face) * (U.exit ? 0 : S.uplinkStand), sz: U.z + Math.cos(U.face) * (U.exit ? 0 : S.uplinkStand),
-  };
-  // The pad you stand on to upload: a plain ring on the floor, 1.5 units wide. It lights up while you are on it.
+  // The way out: a plain ring on the floor, 1.5 units wide, shown once you have the files. It lights up while you are on it.
+  const exit = LEVEL.exit;
   const padMat = new THREE.MeshBasicMaterial({ color: PALETTE.info, transparent: true, opacity: 0.4, depthWrite: false });
   const pad = new THREE.Mesh(new THREE.RingGeometry(S.padRadius - 0.15, S.padRadius, 24).rotateX(-Math.PI / 2), padMat);
-  pad.position.set(uplink.sx, 0.04, uplink.sz);
+  pad.position.set(exit.x, 0.04, exit.z);
   scene.add(pad);
-  const stairs = (LEVEL.stairs || []).map((s) => {
+  const stairs = LEVEL.stairs.map((s) => {
     const ring = new THREE.Mesh(pad.geometry, new THREE.MeshBasicMaterial({ color: PALETTE.info, transparent: true, opacity: 0.6, depthWrite: false }));
     ring.position.set(s.x, 0.04, s.z + s.d / 2 + 0.8);
     scene.add(ring);
@@ -275,7 +260,7 @@ function start() {
 
   // ---------------------------------------------------------------- touch stick, E button and code buttons
   const stick = $('stick'), knob = $('knob'), btnE = $('btnE');
-  let joy = null, touchE = false;
+  let joy = null;
   function moveJoy(e) {
     const r = stick.getBoundingClientRect(), max = r.width / 2;
     let dx = e.clientX - (r.left + max), dy = e.clientY - (r.top + max);
@@ -295,11 +280,10 @@ function start() {
   stick.addEventListener('pointerup', endJoy);
   stick.addEventListener('pointercancel', endJoy);
   btnE.addEventListener('pointerdown', (e) => {
-    e.preventDefault(); unlockAudio(); touchE = true;
+    e.preventDefault(); unlockAudio();
     if (G.mode !== 'play') return;
     if (G.inNet) { if (!G.hack) netInteract(); } else interact();
   });
-  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) btnE.addEventListener(ev, () => { touchE = false; });
 
   // ---------------------------------------------------------------- keyboard
   const keys = new Set();
@@ -335,7 +319,7 @@ function start() {
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   const releaseMoveKeys = () => { keys.clear(); endJoy(); };
   function releaseAll() {
-    keys.clear(); pointers.clear(); drag = null; pinch = null; touchE = false; endJoy();
+    keys.clear(); pointers.clear(); drag = null; pinch = null; endJoy();
     canvas.classList.remove('dragging');
   }
   window.addEventListener('blur', releaseAll);
@@ -346,16 +330,6 @@ function start() {
   const SCREENS = ['menu', 'start', 'settings', 'caught', 'choice', 'ending', 'netpause'];
   const showScreen = (id) => SCREENS.forEach((s) => { $(s).hidden = s !== id; });
   const onClick = (id, fn) => $(id).addEventListener('click', (e) => { e.currentTarget.blur(); unlockAudio(); fn(); });
-  if (TEXT) {
-    $('goal').textContent = TEXT.start;
-    $('helpE').textContent = TEXT.keyE;
-    $('choice').querySelector('h2').textContent = TEXT.choice;
-    ENDINGS.delete.title = TEXT.deleteTitle;
-  }
-  for (const b of document.querySelectorAll('.mapswitch')) {         // reloads the page with the other map
-    if (!TEXT) b.textContent = 'School';
-    b.addEventListener('click', () => { location.search = TEXT ? '?map=building' : ''; });
-  }
   onClick('btnNew', () => beginGame(false));
   onClick('btnHow', () => showScreen('start'));
   onClick('btnSettings', () => showScreen('settings'));
@@ -422,21 +396,18 @@ function start() {
   // ---------------------------------------------------------------- game state
   const G = { mode: 'start' };
 
-  // Every stage is a checkpoint. keepFiles = how many terminals are already done: their doors stay open, and you start
-  // at the door of the next stage (stage 1 = outside the front door). The upload only matters once all files are in.
-  // School: keepPlace = where you last came out of the stairs, keepDepth = how many maze floors are done (0 to 5).
-  function resetLevel(keepFiles = 0, keepUpload = 0, keepClarity = S.clarity, keepAI = 0, keepPlace = null, keepDepth = 0) {
+  // keepFiles = how many of the things in LEVEL.terminals you have: their doors stay open, and you start at that
+  // checkpoint. keepPlace = where you last came out of the stairs, keepDepth = how many maze floors are done (0 to 5).
+  function resetLevel(keepFiles = 0, keepClarity = S.clarity, keepAI = 0, keepPlace = null, keepDepth = 0) {
     if (G.inNet) { nr.stop(); document.body.classList.remove('net'); unlockPointer(); }
-    const n = terminals.length;
-    keepFiles = Math.max(0, Math.min(n, keepFiles));
     Object.assign(G, {
-      alert: 0, files: keepFiles, hack: null, upload: keepFiles >= n ? keepUpload : 0, hunt: false, time: 0, seen: false,
-      warned: false, stepT: 0, seenT: 0, sirenT: 0, upT: 0, knownX: 0, knownZ: 0, ping: false, uploading: false,
+      alert: 0, files: keepFiles, hack: null, hunt: keepFiles >= terminals.length, time: 0, seen: false,
+      warned: false, stepT: 0, seenT: 0, sirenT: 0, knownX: 0, knownZ: 0, ping: false,
       grace: 0, inNet: false, netTerm: null, clarity: keepClarity, aiUsed: keepAI,
       place: keepPlace, depth: keepDepth,
     });
     applyClarity();
-    const s = keepPlace || LEVEL.stageStarts[Math.min(keepFiles, LEVEL.stageStarts.length - 1)];
+    const s = keepPlace || LEVEL.stageStarts[keepFiles];
     Object.assign(P, { x: s.x, z: s.z, vx: 0, vz: 0, face: s.face, sneak: false, noisy: false });
     player.position.set(P.x, 0, P.z);
     player.rotation.y = P.face;
@@ -451,7 +422,6 @@ function start() {
       t.puzzle = null;
       t.obj.userData.setState(t.done ? 'done' : 'locked');
     }
-    if (!U.exit) uplink.obj.userData.setProgress(G.upload);
     for (const g of guards) {
       const [x, z] = g.path[0], [x2, z2] = g.path[1 % g.path.length];
       Object.assign(g, { x, z, face: g.post ? g.post.face : angleTo(x, z, x2, z2), wp: 0, wait: 0, state: 'patrol', fast: false, sees: false,
@@ -467,11 +437,9 @@ function start() {
   }
 
   function beginGame(retry) {
-    // A retry starts at the stage you were on, keeping your files, opened doors, clarity and (in Room 306) the upload.
-    // Start and Play again begin a fresh game in the Lobby.
+    // A retry starts at your last checkpoint and keeps what you found, opened doors and clarity.
     const files = retry ? G.files : 0;
-    resetLevel(files, retry ? G.upload : 0, retry ? G.clarity : S.clarity, retry ? G.aiUsed : 0, retry ? G.place : null, retry ? G.depth : 0);
-    if (U.exit && files >= terminals.length) G.hunt = true;        // the alarm stays on while you escape
+    if (retry) resetLevel(files, G.clarity, G.aiUsed, G.place, G.depth); else resetLevel();
     showScreen(null);
     hud.hidden = false;
     G.mode = 'play';
@@ -480,20 +448,17 @@ function start() {
     const sneakTip = document.body.classList.contains('touch')
       ? 'Push the stick only a little to sneak. Guards hear footsteps within 4 m.'
       : 'Hold Shift to sneak. Guards hear footsteps within 4 m.';
-    if (TEXT) { if (retry) say('GHOST', files ? TEXT.retry : sneakTip); else { TEXT.intro.forEach((t) => say('GHOST', t)); say('GHOST', sneakTip); } }
-    else if (retry && files >= terminals.length) say('GHOST', `You still have all ${terminals.length} files. Upload a bit, then run and hide. The uplink keeps your progress.`);
-    else if (retry && files > 0) say('GHOST', `Back at the ${LEVEL.rooms[files]} door, with your ${files} file${files === 1 ? '' : 's'}. Stay out of their sight.`);
-    else if (retry) say('GHOST', 'Again. Stay out of their sight. ' + sneakTip);
-    else { INTRO.forEach((t) => say('GHOST', t)); say('GHOST', sneakTip + ' Walls block their view. Press E at a terminal to jack in.'); }
+    if (retry) say('GHOST', files ? TEXT.retry : sneakTip);
+    else [...TEXT.intro, sneakTip].forEach((t) => say('GHOST', t));
   }
 
   const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
   const nearTerminal = () => terminals.find((t) => !t.done && dist(P.x, P.z, t.sx, t.sz) < S.hackRange);
-  const onPad = () => G.files === terminals.length && dist(P.x, P.z, uplink.sx, uplink.sz) < S.padRadius;
-  const nearPad = () => G.files === terminals.length && dist(P.x, P.z, uplink.sx, uplink.sz) < S.padRadius + 1.5;
+  const onPad = () => G.files === terminals.length && dist(P.x, P.z, exit.x, exit.z) < S.padRadius;
+  const nearPad = () => G.files === terminals.length && dist(P.x, P.z, exit.x, exit.z) < S.padRadius + 1.5;
 
-  // School: stairs move you between the two floors, which lie apart on the same map.
-  const isUp = (z = P.z) => LEVEL.upstairs !== undefined && z < LEVEL.upstairs;
+  // Stairs move you between the two floors, which lie apart on the same map.
+  const isUp = (z = P.z) => z < LEVEL.upstairs;
   const nearStairs = () => stairs.find((s) => dist(P.x, P.z, s.sx, s.sz) < S.padRadius);
   function takeStairs(s) {
     const to = stairs[s.to];
@@ -508,7 +473,7 @@ function start() {
   // ---------------------------------------------------------------- the node puzzle panel
   // Used for the data nodes inside Netrunner. Each node keeps its own puzzle, so leaving with Esc and coming
   // back keeps the squares as they were. opts: { p, title, meter, ai, costs, onFail(amount), onWin(byAI) }.
-  // costs: { normal, risky, reset } added to the meter; the building's own rules are used when it is left out.
+  // costs: { normal, risky, reset } added to the meter; the default rules are used when it is left out.
   const isTouch = () => document.body.classList.contains('touch');
   const DEFAULT_COSTS = { normal: PUZZLE_RULES.failAlert, risky: PUZZLE_RULES.riskyFailAlert, reset: PUZZLE_RULES.resetAlert };
   function openPuzzle(opts) {
@@ -657,7 +622,7 @@ function start() {
     G.unlocking = true;                                          // we let go on purpose: do not pause
     document.exitPointerLock();
   }
-  function interact() {                                          // E in the building: jack into the terminal (school: take a thing, use stairs)
+  function interact() {                                          // E in the school: take a thing, jack into the server, use stairs
     const t = nearTerminal();
     if (t && t.take) completeTerminal(t);
     else if (t) enterNet(t);
@@ -667,7 +632,7 @@ function start() {
     G.inNet = true;
     G.netTerm = t;
     t.obj.userData.setState('hacking');
-    nr.start(floorForStage(t.deep ? G.depth : t.i), G.clarity); // stage 1 leads to floor 6, stage 6 to floor 1
+    nr.start(floorForStage(G.depth), G.clarity);
     nr.resize(camera.aspect);
     document.body.classList.add('net');
     releaseMoveKeys();
@@ -676,9 +641,9 @@ function start() {
     lockPointer();
   }
   const floorHint = () => sayNow('GHOST', `Floor ${nr.floor}. ${nr.hint}${G.clarity > 0 && nr.puzzleLevel != null ? ' Stuck on the lock? Press Q and I will crack it for you.' : ''}`);
-  // The school server: each hole drops you straight to the next floor, with one file from every floor.
+  // Each hole drops you straight to the next floor, with one file from every floor.
   function nextFloor() {
-    say(`FILE ${G.depth + 1}`, FILES[G.depth].text, 'file');
+    say(`FILE ${G.depth + 1}`, FILES[G.depth], 'file');
     G.depth++;
     sfx.hacked();
     nr.start(floorForStage(G.depth), G.clarity);
@@ -748,30 +713,20 @@ function start() {
     t.obj.userData.setState('done');
     G.files++;
     sfx.hacked();
-    if (t.deep) say(`FILE ${FILES.length}`, FILES[FILES.length - 1].text, 'file');
-    const found = TEXT ? TEXT.items[t.i] : FILES[t.i];
-    say(found.who || `FILE ${t.i + 1}`, found.text, 'file');
+    if (t.deep) say(`FILE ${FILES.length}`, FILES[FILES.length - 1], 'file');
+    const found = TEXT.items[t.i];
+    say(found.who, found.text, 'file');
     say('GHOST', found.ghost);
     G.place = null;                                                // the next checkpoint is this thing's own spot
-    if (U.exit && G.files >= terminals.length) { G.hunt = true; sfx.alarm(); }
+    if (G.files >= terminals.length) { G.hunt = true; sfx.alarm(); }
     doors.forEach((d) => { if (d.after === t.i && !d.open) { d.open = true; sfx.door(); } });
     world.setDoors(doors.map((d) => d.open));
-  }
-  function startHunt() {
-    G.hunt = true;
-    sfx.alarm();
-    sayNow('GHOST', 'Alarm! While you upload, every guard knows where you are. Run and hide when they come; the upload keeps its progress.');
   }
   function caught() {
     leaveHack();
     G.mode = 'caught';
     sfx.caught();
-    const n = terminals.length, f = G.files;
-    $('caughtText').textContent = TEXT ? (f || G.place ? TEXT.caught : TEXT.caughtFirst) : f >= n
-      ? `Security has you. You keep your ${n} files and the upload so far (${Math.round(G.upload * 100)}%), and start again at the Room 306 door.`
-      : f > 0
-        ? `Security has you. You keep your ${f} file${f === 1 ? '' : 's'} and start again at the ${LEVEL.rooms[f]} door.`
-        : 'Security has you. Try again from the front door.';
+    $('caughtText').textContent = G.files || G.place ? TEXT.caught : TEXT.caughtFirst;
     showScreen('caught');
   }
   function chooseEnding(kind) {
@@ -785,7 +740,7 @@ function start() {
     sfx.ending(kind !== 'delete');
     showScreen('ending');
   }
-  function finishUpload() {
+  function escaped() {
     G.mode = 'choice';
     if (G.clarity <= 0) { chooseEnding('ghost'); return; }       // no clarity left: Ghost decides for you
     sfx.choice();
@@ -933,8 +888,8 @@ function start() {
     G.time += dt;
     updatePlayer(dt);
     updateHack(dt);
-    // After the alarm, uploading or being seen tells every guard where you are.
-    G.ping = G.hunt && (G.uploading || G.seen);
+    // After the alarm, being seen tells every guard where you are.
+    G.ping = G.hunt && G.seen;
     if (G.ping) { G.knownX = P.x; G.knownZ = P.z; }
     for (const c of cams) updateCam(c, dt);
     for (const g of guards) updateGuard(g, dt);
@@ -952,19 +907,9 @@ function start() {
     }
     if (G.alert >= 1) { caught(); return; }
 
-    // Upload: hold E on the pad. Stepping off pauses it and keeps the progress.
-    G.uploading = !U.exit && (keys.has('KeyE') || touchE) && !G.hack && onPad();
-    if (G.uploading) {
-      if (!G.hunt) startHunt();
-      G.upload = Math.min(1, G.upload + dt / S.uploadTime);
-      uplink.obj.userData.setProgress(G.upload);
-      G.upT -= dt;
-      if (G.upT <= 0) { sfx.upload(G.upload); G.upT = 0.2; }
-      if (G.upload >= 1) finishUpload();
-    }
-    if (U.exit && onPad()) { finishUpload(); return; }                 // out of the gate with the files
+    if (onPad()) { escaped(); return; }                                // out of the gate with the files
     const chased = guards.some((g) => g.fast);
-    if (G.uploading || chased) { G.sirenT -= dt; if (G.sirenT <= 0) { sfx.siren(); G.sirenT = 1.2; } }
+    if (chased) { G.sirenT -= dt; if (G.sirenT <= 0) { sfx.siren(); G.sirenT = 1.2; } }
     updateChat(dt);
   }
 
@@ -1016,7 +961,7 @@ function start() {
       else if (on && l.intensity === 0 && l.userData.saved != null) { l.intensity = l.userData.saved; l.userData.saved = null; }
     }
   }
-  for (const o of [...guards.map((g) => g.obj), ...cams.map((c) => c.obj), ...terminals.map((t) => t.obj), uplink.obj, ...stairs.map((s) => s.obj)]) wrapBody(o);
+  for (const o of [...guards.map((g) => g.obj), ...cams.map((c) => c.obj), ...terminals.map((t) => t.obj), ...stairs.map((s) => s.obj)]) wrapBody(o);
   function updateSight() {
     for (const g of guards) {
       const on = seesBox(g.x, g.z, S.guardRadius, S.guardRadius);
@@ -1029,13 +974,12 @@ function start() {
       c.cone.visible = on || seesCone(c.cone, c.x, c.z, c.angle);
     }
     terminals.forEach((t, i) => setSeen(t.obj, seesBox(...terminalBox[i])));
-    setSeen(uplink.obj, seesBox(U.x, U.z, 1.2, 1.2));
     for (const s of stairs) {
       const on = seesBox(s.x, s.z, s.w / 2, s.d / 2);
       setSeen(s.obj, on);
       s.ring.visible = on || clearTo(s.sx, s.sz);
     }
-    pad.visible = (!U.exit || G.files >= terminals.length) && seesBox(uplink.sx, uplink.sz, S.padRadius, S.padRadius);
+    pad.visible = G.files >= terminals.length && seesBox(exit.x, exit.z, S.padRadius, S.padRadius);
   }
   // The player's drawn parts (not its lantern light, so blinking never makes Three.js rebuild its materials).
   const playerParts = player.children.filter((c) => !c.isLight);
@@ -1070,21 +1014,18 @@ function start() {
     const [txt, cls] = G.seen ? ['Seen!', 'seen'] : hunted ? ['HUNTED', 'hunt'] : searching ? ['Searching', 'search']
       : G.hunt ? ['Alarm on', 'search'] : ['Hidden', ''];
     if (st.textContent !== txt) { st.textContent = txt; st.className = cls; }
-    const stage = Math.min(G.files + 1, terminals.length);
-    $('files').textContent = TEXT ? `${LEVEL.areas.find(([, x1, x2, z1, z2]) => P.x >= x1 && P.x <= x2 && P.z >= z1 && P.z <= z2)[0]} · ${TEXT.goal[G.files][isUp() ? 1 : 0]}` : G.files >= terminals.length ? `Room 306 · Files ${G.files} / ${terminals.length}: upload!`
-      : `Stage ${stage} / ${terminals.length}: ${LEVEL.rooms[stage - 1]} · Files ${G.files} / ${terminals.length}`;
+    const [area] = LEVEL.areas.find(([, x1, x2, z1, z2]) => P.x >= x1 && P.x <= x2 && P.z >= z1 && P.z <= z2);
+    $('files').textContent = `${area} · ${TEXT.goal[G.files][isUp() ? 1 : 0]}`;
     $('sneak').hidden = !(P.sneak && !G.hack);
 
     let prompt = '';
     const tap = document.body.classList.contains('touch') ? 'Tap' : 'Press';
-    const pct = `${Math.round(G.upload * 100)}%`;
     if (!G.hack) {
       const term = nearTerminal(), shut = doors.find((d) => !d.open && dist(P.x, P.z, d.x, d.z) < 2.5);
-      if (term) prompt = `${tap} ${term.prompt || 'E to jack into this terminal'}`;
+      if (term) prompt = `${tap} ${term.prompt}`;
       else if (nearStairs()) prompt = `${tap} ${nearStairs().prompt}`;
-      else if (onPad() && !U.exit) prompt = G.upload > 0 ? `Hold E to upload: ${pct}` : `Hold E to upload the files (${S.uploadTime} s in total)`;
-      else if (nearPad()) prompt = U.exit ? 'Step onto the ring to get out' : `Step onto the ring to upload${G.upload > 0 ? ` (${pct} done)` : ''}`;
-      else if (shut) prompt = shut.prompt || 'Locked. Hack the terminal in this room to open it.';
+      else if (nearPad()) prompt = 'Step onto the ring to get out';
+      else if (shut) prompt = shut.prompt;
     }
     if (prompt !== lastPrompt) { promptEl.textContent = prompt; lastPrompt = prompt; }
 
@@ -1131,7 +1072,7 @@ function start() {
       else if (e.type === 'ready') { sfx.door(); sayNow('GHOST', nr.puzzleLevel != null ? 'All the gears. Crack the lock on the hole with E.' : 'The hole is open.'); }
       else if (e.type === 'hit' || e.type === 'shot' || e.type === 'trap') sfx.wrong();
       else if (e.type === 'alarm') { sfx.alarm(); sayNow('GHOST', 'You have the file, and the Watchdog is awake. 30 seconds. Run for the hole!'); }
-      else if (e.type === 'win') { if (G.netTerm.deep && G.depth < FILES.length - 1) nextFloor(); else exitNet(true); return; }
+      else if (e.type === 'win') { if (G.depth < FILES.length - 1) nextFloor(); else exitNet(true); return; }
       else if (e.type === 'lose') { exitNet(false, e.why); return; }
     }
     if (nr.state.seen) { G.seenT -= dt; if (G.seenT <= 0) { sfx.seen(nr.danger); G.seenT = 0.18; } }

@@ -3,14 +3,14 @@
 // STYLE (from STYLE.md): an old pixel-art stone dungeon. Almost everything is black, and only the stones near a
 // light can be seen. The light comes in clear steps, never smooth gradients. Textures are tiny pixel pictures with
 // hard edges. Bright colours are rare: lantern gold for light and screens, dark red for danger, and steel blue
-// for safe things and the uplink.
+// for safe things and the way out.
 //
 // RULES FOR EVERY create* FUNCTION
 //   - Returns a THREE.Group. Its origin is ON THE FLOOR (y = 0) at the centre of its footprint (position.y = 0).
 //   - The front faces +z, the same as the turning code in main.js (rotation.y = atan2(dx, dz)).
 //   - 1 unit = 1 metre. Shapes and materials are shared, so never dispose them per object.
 //   - Call updateArt(timeInSeconds) once per frame for the small movement: the lantern flickers, screens scroll,
-//     LEDs blink, the player and guards bob while they move, and the uplink spins. Removed objects are dropped.
+//     LEDs blink, the player and guards bob while they move. Removed objects are dropped.
 //
 // SIZES (width x height x depth)
 //   createPlayer()             hamster in a shirt and tie, 1.1 x 1.3 x 0.8, with a gold lantern in one hand.
@@ -28,9 +28,6 @@
 //                              scrolling code, or a blue tick. Each has a small light of the same colour.
 //   createWall(w, h, d)        exactly w x h x d, stone blocks with black gaps on the sides and a flat stone top.
 //   createDoor(w, h, d)        exactly w x h x d, a dark iron door with a red lock light on both faces. Use it for doors.
-//   createUplink()             solid round stone base, radius 1.2 and 0.15 high, with a server rack (0.9 x 0.7) and a
-//                              mast about 3.5 high. Its front panel faces +z: stand about 1.8 in front.
-//                              userData.setProgress(0..1) fills the ring on the floor, brightens its light and beam.
 //
 // OPTIONAL EXTRAS
 //   createFloor(w, d)          faint stone floor, top at y = 0, 0.6 thick.
@@ -102,7 +99,7 @@ export const LIGHT = {
   lantern: { strength: 11.5, height: 2.6, range: 14 },             // the player's light: bright steps out to ~3, ~5, ~7 m
   guard: { strength: 4, range: 4 },
   terminal: { strength: 3, range: 4.5 },
-  uplink: { strength: 2, extra: 6, range: 6 },                     // extra is added as the upload fills
+
   moon: 0.23,                                                      // the dim light from above
 };
 
@@ -268,19 +265,16 @@ const TEX = {
   stone: pixelTexture(stoneCanvas(32, 8, 10, 18, ['#615d5a', '#5b5754', '#66615d'], hex(PALETTE.gap)), true),
   door: pixelTexture(doorCanvas(), true),
   hack: pixelTexture(codeCanvas(), true),
-  uplink: pixelTexture(codeCanvas(), true),
   locked: pixelTexture(iconCanvas(16, 10, '#120c0d', hex(PALETTE.danger), LOCK)),
   done: pixelTexture(iconCanvas(16, 10, '#0c0f15', hex(PALETTE.info), TICK)),
   beam: pixelTexture(beamCanvas()),
 };
 TEX.hack.repeat.set(1, 0.625);
-TEX.uplink.repeat.set(1, 0.625);
 const WALL_TILE = 2;                                   // one stone texture covers 2 x 2 m: rows are 0.5 m high
 let floorImage = null;                                 // drawn the first time createFloor() is called
 
 // ---------------------------------------------------------------- shared shapes and materials
 
-const RING_SEGS = 32;
 const GEO = {
   box: new THREE.BoxGeometry(1, 1, 1),
   screen: new THREE.PlaneGeometry(0.92, 0.52),                               // faces +z
@@ -289,13 +283,6 @@ const GEO = {
   camJoint: new THREE.SphereGeometry(0.09, 6, 4),
   camLens: new THREE.CylinderGeometry(0.1, 0.1, 0.05, 8).rotateX(Math.PI / 2),
   camGlass: new THREE.CircleGeometry(0.07, 8),
-  uplinkBase: new THREE.CylinderGeometry(1.2, 1.2, 0.15, 12),
-  ringFull: new THREE.RingGeometry(1.35, 1.6, RING_SEGS, 1, -Math.PI / 2, Math.PI * 2).rotateX(-Math.PI / 2),
-  uplinkScreen: new THREE.PlaneGeometry(0.6, 0.36),
-  mast: new THREE.CylinderGeometry(0.05, 0.07, 1.75, 6),
-  dish: new THREE.SphereGeometry(0.45, 10, 4, 0, Math.PI * 2, 0, 0.8).rotateX(Math.PI),   // a bowl opening upward
-  tip: new THREE.SphereGeometry(0.07, 6, 4),
-  arc: new THREE.TorusGeometry(0.42, 0.03, 4, 12, Math.PI * 1.3).rotateX(Math.PI / 2),
   beam: new THREE.CylinderGeometry(0.18, 0.5, 9, 8, 1, true).translate(0, 4.5, 0),
 };
 
@@ -314,12 +301,9 @@ const MAT = {
   info: glow(PALETTE.info),
   ledDanger: glow(PALETTE.danger),                    // blinks, see updateArt
   ledInfo: glow(PALETTE.info),                        // shimmers, see updateArt
-  ringDim: glow(PALETTE.cloth),
   screenLocked: glow(0xffffff, { map: TEX.locked }),
   screenHack: glow(PALETTE.lantern, { map: TEX.hack }),
   screenDone: glow(0xffffff, { map: TEX.done }),
-  screenUplink: glow(PALETTE.info, { map: TEX.uplink }),
-  dish: flat(PALETTE.stoneMid, null, { side: THREE.DoubleSide }),
 };
 
 // Walls get their own box shape (shared between walls of the same size), so the stones keep their size on every face.
@@ -382,7 +366,6 @@ export function updateArt(time) {
   lastTime = time;
 
   TEX.hack.offset.y = Math.floor(time * 10) / 16;              // code moves one whole pixel at a time
-  TEX.uplink.offset.y = Math.floor(time * 4) / 16;
   MAT.ledDanger.color.copy(C_DANGER).multiplyScalar((time * 1.5) % 1 < 0.5 ? 1 : 0.35);
   MAT.ledInfo.color.copy(C_INFO).multiplyScalar(Math.floor(time * 3) % 3 === 0 ? 0.6 : 1);
   updateMazeShared(time);
@@ -644,57 +627,6 @@ export function createDoor(w = 3, h = 2, d = 0.4) {
     const lx = alongX ? 0 : side * (d / 2 + 0.02), lz = alongX ? side * (d / 2 + 0.02) : 0;
     root.add(block(MAT.ledDanger, alongX ? 0.14 : 0.03, 0.14, alongX ? 0.03 : 0.14, lx, 1.1, lz, false));
   }
-  return root;
-}
-
-export function createUplink() {
-  const root = new THREE.Group();
-  root.name = 'uplink';
-  root.add(mesh(GEO.uplinkBase, MAT.stone, 0, 0.075, 0));
-
-  // Progress ring on the floor. It starts at the front (+z); only the done part is drawn.
-  root.add(mesh(GEO.ringFull, MAT.ringDim, 0, 0.03, 0, false));
-  const progressGeo = GEO.ringFull.clone();
-  progressGeo.setDrawRange(0, 0);
-  root.add(mesh(progressGeo, MAT.info, 0, 0.045, 0, false));
-
-  root.add(block(MAT.cloth, 0.9, 1.5, 0.7, 0, 0.9, 0));                    // rack 0.15 to 1.65
-  root.add(mesh(GEO.uplinkScreen, MAT.screenUplink, 0, 1.3, 0.352, false));
-  for (let i = 0; i < 4; i++) root.add(block(MAT.ledInfo, 0.5, 0.04, 0.02, 0, 0.42 + i * 0.12, 0.355, false));
-  root.add(mesh(GEO.mast, MAT.stoneFar, 0, 1.65 + 1.75 / 2, 0));           // mast up to 3.4
-  root.add(mesh(GEO.dish, MAT.dish, 0, 3.8, 0));                           // bowl from 3.35 to 3.5
-  root.add(mesh(GEO.tip, MAT.info, 0, 3.52, 0, false));
-  const ringA = mesh(GEO.arc, MAT.info, 0, 2.2, 0, false);
-  const ringB = mesh(GEO.arc, MAT.info, 0, 2.75, 0, false);
-  root.add(ringA, ringB);
-
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: PALETTE.info, map: TEX.beam, transparent: true, opacity: 0,
-    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-  });
-  const beam = mesh(GEO.beam, beamMat, 0, 3.5, 0, false);
-  beam.visible = false;
-  beam.renderOrder = 3;
-  root.add(beam);
-
-  const U = LIGHT.uplink;
-  const light = lamp(PALETTE.info, U.strength, U.range);
-  light.position.set(0, 2, 0.9);
-  root.add(light);
-
-  let progress = 0, spin = 0;
-  root.userData.setProgress = (p) => {
-    progress = clamp01(p);
-    progressGeo.setDrawRange(0, Math.round(progress * RING_SEGS) * 6);
-    beam.visible = progress > 0;
-    setLamp(light, PALETTE.info, U.strength + U.extra * progress);
-  };
-  animate(root, (dt) => {
-    spin += dt * (0.8 + 4 * progress);
-    ringA.rotation.y = spin;
-    ringB.rotation.y = -spin * 1.3;
-    beamMat.opacity = 0.25 + 0.5 * progress;
-  });
   return root;
 }
 

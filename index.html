@@ -68,7 +68,6 @@
       <h1><b>R</b>at <b>R</b>unner</h1>
       <nav>
         <button id="btnNew" type="button" disabled>Loading</button>
-        <button class="mapswitch" type="button">Six rooms</button>
         <button id="btnHow" type="button">How to play</button>
         <button id="btnSettings" type="button">Settings</button>
       </nav>
@@ -90,13 +89,13 @@
     <div class="card">
       <h2>How to play</h2>
       <p class="story">You are an ordinary student. You overheard a secret: the university and the government plan to make
-        everyone rely on AI, so people think less and are easier to control. Break into their building, copy the proof
+        everyone rely on AI, so people think less and are easier to control. Break into the school, copy the proof
         and send it to the whole country.</p>
-      <p class="goal" id="goal"><b>Goal:</b> 6 stages, one room each. In every room, jack into the terminal and get through its floor of the network, which opens the next door. In Room 306, stand on the uplink ring and hold E until the upload is done. If the detection bar fills, you are caught and start again.</p>
+      <p class="goal"><b>Goal:</b> Get into the school at night and reach the server. Take the teacher card from the staff room, go up the side stairs, find the server room code in the head's office, and jack in. Then get out through the gate with the files. If the detection bar fills, you are caught.</p>
       <div class="controls">
         <div><b>WASD / arrows</b> move</div>
         <div><b>Shift</b> sneak (slow, silent)</div>
-        <div><b>E</b> <span id="helpE">jack in / hold at the uplink</span></div>
+        <div><b>E</b> take things, use stairs, jack in</div>
         <div><b>Mouse drag</b> turn the camera · <b>wheel</b> zoom</div>
       </div>
       <p class="goal"><b>Inside a terminal</b> you dive into a round floor of the network, from floor 6 down to floor 1. Walk over its gears, crack the lock on the hole, then drop through.
@@ -139,7 +138,7 @@
 
   <div id="choice" class="screen" hidden>
     <div class="card">
-      <h2>Uplink connected</h2>
+      <h2>You are out</h2>
       <p>The files are ready to go public. Ghost writes: <i>"Send them. You've come this far."</i></p>
       <p>But Ghost is their AI. Is leaking really the right thing to do?</p>
       <div class="row">
@@ -156,7 +155,6 @@
       <p class="question" id="endQuestion"></p>
       <div class="row">
         <button id="btnAgain" class="big">Play again</button>
-        <button class="mapswitch big alt" type="button">Six rooms</button>
       </div>
     </div>
   </div>

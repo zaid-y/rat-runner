@@ -1,5 +1,5 @@
 // Leak: "Netrunner", the world inside a terminal (part 2). Six round floors from the "Swiss cheese, 6 layers" plan
-// board, drawn with the same stone look as the building. Building stage 1 leads to floor 6, stage 6 to floor 1.
+// board, drawn with the same stone look as the school. The school server leads from floor 6 down to floor 1.
 // On each floor: walk over the gears, crack the hole's lock with the node puzzle, then drop through the hole.
 // This file builds and runs one floor at a time. main.js shows the puzzle panel and the HUD, passes the input in,
 // and reads the events that come back from update(). The floor layouts are in js/floors.js.
@@ -41,7 +41,7 @@ export function createNetrunner() {
   const camera = new THREE.PerspectiveCamera(NR.fov, 1, 0.1, 80);
   camera.rotation.order = 'YXZ';
   scene.add(camera);
-  // You carry the lantern, as in the building. It turns red as the danger rises.
+  // You carry the lantern, as in the school. It turns red as the danger rises.
   const LANTERN = new THREE.Color(PALETTE.lantern), DANGER = new THREE.Color(PALETTE.danger), tint = new THREE.Color();
   const lantern = new THREE.PointLight(PALETTE.lantern, LIGHT.lantern.strength / Math.max(LANTERN.r, LANTERN.g, LANTERN.b), LIGHT.lantern.range, 1);
   lantern.position.set(0.2, -0.2, 0);
