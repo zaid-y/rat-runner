@@ -41,6 +41,30 @@
 //   PALETTE                    the STYLE.md colours, for the HUD and menus.
 //   PIXEL_HEIGHT               how many pixels high to draw the 3D view before it is scaled up (270).
 //   LIGHT                      the light steps and lamp strengths, in case the dark needs tuning.
+//
+// THE 6 MAZE FLOORS (the Netrunner part). Same rules: origin on the floor, front +z, sizes in metres.
+//   createRoundFloor(r)        stone disc, top at y 0, with a low 0.6-high stone edge. userData.walkRadius = r - 0.5.
+//   createGear(n)              floating numbered gear, 0.9 across, centre 1 m up, spins. userData.n, setFake(bool):
+//                              a fake gear's gold flickers, the only tell on floor 2.
+//   createHole()               pit radius 1.2 (rim to 1.55) with an iron lid. setOpen(bool): lid slides away, blue
+//                              ring, light and beam turn on. userData.radius = 1.2.
+//   createCaptchaBot()         0.8 x 1.65 x 0.6, holds a captcha sign at the front. setDown(bool): falls on its back.
+//   createIdsEye()             eye 0.9 across, floating 2.4 up, looks +z and down. Rotate the whole group to sweep.
+//                              setAlert(0..1): gold iris -> red. userData.head.
+//   createBelt(len, w = 2)     flat belt len long on z, arrows point and move toward +z. setSpeed(v) in m/s.
+//   createFirewall(len)        vents len long on x, flames 2 high. setOn(bool). setWarn(bool): a small sputter.
+//   createAntivirusBug()       about 0.6 x 0.35 x 0.85. setStunned(bool): flips over with blue sparks.
+//   createPowerBox()           0.8 x 1.6 x 0.5 cabinet, bolt panel at the front. setCharge(0..1): 1 = ready, the bars
+//                              show the recharge. zap(radius): a blue ring sweeps out over 0.4 s.
+//   createTurret()             tripod, head 1.2 up, barrel at +z. userData.head for aiming. setLaser(metres, 0 = off),
+//                              setCharge(0..1): laser blinks faster while it watches you, fire(): a flash.
+//   createCage()               bars radius 0.8, 2.3 high, around a gear placed at the same spot. setOpen(bool): the
+//                              bars lift away. userData.innerRadius = 0.75.
+//   createScreen(w = 2)        folding screen w wide, 2 high. userData.size = { w, h, d } for cover and collisions.
+//   createMouseTrap(n)         1 x 0.1 x 0.6 trap with a fake gear n above it (userData.gear). snap(), reset().
+//   createWatchdog()           boss, 1 x 1.9 x 1.9. setTime(seconds): the chest timer, red below 10.
+//                              setDistracted(bool): head down at the bowl, eyes dim. Has its own red light.
+//   createBowl()               0.64 across. setUsed(bool): empty, and the gold hint ring goes away.
 
 import * as THREE from 'three';
 
@@ -345,6 +369,7 @@ export function updateArt(time) {
   TEX.uplink.offset.y = Math.floor(time * 4) / 16;
   MAT.ledDanger.color.copy(C_DANGER).multiplyScalar((time * 1.5) % 1 < 0.5 ? 1 : 0.35);
   MAT.ledInfo.color.copy(C_INFO).multiplyScalar(Math.floor(time * 3) % 3 === 0 ? 0.6 : 1);
+  updateMazeShared(time);
 
   for (const obj of animated) {
     if (!inScene(obj)) {
@@ -667,4 +692,624 @@ export function setupAtmosphere(scene, renderer) {
   sun.position.copy(sun.userData.offset);
   scene.add(sun, sun.target);
   return sun;
+}
+
+// ================================================================ the 6 maze floors (the Netrunner part)
+// Same rules as above: origin on the floor, front toward +z, call updateArt every frame.
+// Glowing parts (gold, red, blue) never need light, so pickups and enemies can always be seen in the dark.
+
+// A 3 x 5 pixel font for numbers and the timer.
+const FONT = {
+  0: ['XXX', 'X.X', 'X.X', 'X.X', 'XXX'], 1: ['.X.', 'XX.', '.X.', '.X.', 'XXX'], 2: ['XXX', '..X', 'XXX', 'X..', 'XXX'],
+  3: ['XXX', '..X', 'XXX', '..X', 'XXX'], 4: ['X.X', 'X.X', 'XXX', '..X', '..X'], 5: ['XXX', 'X..', 'XXX', '..X', 'XXX'],
+  6: ['XXX', 'X..', 'XXX', 'X.X', 'XXX'], 7: ['XXX', '..X', '..X', '..X', '..X'], 8: ['XXX', 'X.X', 'XXX', 'X.X', 'XXX'],
+  9: ['XXX', 'X.X', 'XXX', '..X', 'XXX'], ':': ['.', 'X', '.', 'X', '.'],
+};
+const textWidth = (s) => [...s].reduce((w, ch) => w + (FONT[ch] ? FONT[ch][0].length + 1 : 4), -1);
+function drawText(g, s, x, y, colour) {
+  g.fillStyle = colour;
+  for (const ch of s) {
+    const glyph = FONT[ch];
+    if (!glyph) { x += 4; continue; }
+    glyph.forEach((row, gy) => { for (let gx = 0; gx < row.length; gx++) if (row[gx] === 'X') g.fillRect(x + gx, y + gy, 1, 1); });
+    x += glyph[0].length + 1;
+  }
+}
+function pixelRows(g, rows, x, y, colourOf) {
+  rows.forEach((row, ry) => {
+    for (let rx = 0; rx < row.length; rx++) {
+      const c = colourOf(row[rx]);
+      if (c) { g.fillStyle = c; g.fillRect(x + rx, y + ry, 1, 1); }
+    }
+  });
+}
+
+const H_LANTERN = hex(PALETTE.lantern), H_DANGER = hex(PALETTE.danger), H_INFO = hex(PALETTE.info), H_BG = hex(PALETTE.bg2);
+const CHEVRON = ['................', '................', '...XX......XX...', '....XX....XX....', '.....XX..XX.....',
+  '......XXXX......', '.......XX.......', '................'];
+const BOLT = ['....XXX.', '...XXX..', '..XXX...', '.XXXXXX.', '...XXX..', '..XXX...', '.XXX....', '.XX.....'];
+
+const MAZE_TEX = {
+  // Belt arrows point to the bottom of the picture, which is +z once the belt lies flat.
+  chevron: drawCanvas(16, 16, (g) => {
+    g.fillStyle = H_BG; g.fillRect(0, 0, 16, 16);
+    g.fillStyle = hex(PALETTE.gap); g.fillRect(0, 15, 16, 1);
+    pixelRows(g, [...CHEVRON].reverse(), 0, 4, (c) => (c === 'X' ? H_INFO : null));
+  }),
+  captcha: pixelTexture(drawCanvas(16, 16, (g) => {             // a 3 x 3 "pick the squares" grid, one square red
+    g.fillStyle = H_BG; g.fillRect(0, 0, 16, 16);
+    g.fillStyle = H_LANTERN;
+    for (const p of [0, 5, 10, 15]) { g.fillRect(p, 0, 1, 16); g.fillRect(0, p, 16, 1); }
+    g.fillStyle = H_DANGER; g.fillRect(6, 6, 4, 4);
+    g.fillStyle = hex(PALETTE.stoneMid); g.fillRect(2, 2, 2, 2); g.fillRect(12, 12, 2, 2); g.fillRect(12, 2, 2, 2);
+  })),
+  bolt: pixelTexture(drawCanvas(10, 10, (g) => {
+    g.fillStyle = H_BG; g.fillRect(0, 0, 10, 10);
+    pixelRows(g, BOLT, 1, 1, (c) => (c === 'X' ? '#ffffff' : null));
+  })),
+  cross: pixelTexture(drawCanvas(8, 8, (g) => {                 // turret lens with crosshairs
+    g.fillStyle = '#ffffff'; g.fillRect(1, 1, 6, 6);
+    g.fillStyle = H_BG; g.fillRect(3, 0, 2, 8); g.fillRect(0, 3, 8, 2);
+    g.fillStyle = H_DANGER; g.fillRect(3, 3, 2, 2);
+  })),
+  flame: [0, 1].map(() => pixelTexture(drawCanvas(16, 32, (g) => {   // two pictures, swapped to make it flicker
+    for (let x = 0; x < 16; x++) {
+      const h = 12 + Math.floor(rand() * 18), core = Math.floor(h * (0.35 + rand() * 0.2));
+      g.fillStyle = H_DANGER; g.fillRect(x, 32 - h, 1, h - core);
+      g.fillStyle = H_LANTERN; g.fillRect(x, 32 - core, 1, core);
+      if (rand() < 0.3) { g.fillStyle = H_DANGER; g.fillRect(x, 32 - h - 3, 1, 1); }      // loose sparks
+    }
+  }), true)),
+};
+
+const MAZE_GEO = {
+  gearBody: new THREE.CylinderGeometry(0.34, 0.34, 0.12, 8).rotateX(Math.PI / 2),
+  gearFace: new THREE.PlaneGeometry(0.34, 0.34),
+  disc: new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2),                // lies on the floor, scale it
+  ring: new THREE.RingGeometry(0.92, 1, 20).rotateX(-Math.PI / 2),
+  holeRim: new THREE.RingGeometry(1.2, 1.55, 16).rotateX(-Math.PI / 2),
+  lidA: new THREE.CircleGeometry(1.25, 8, 0, Math.PI).rotateX(-Math.PI / 2),    // the -z half
+  lidB: new THREE.CircleGeometry(1.25, 8, Math.PI, Math.PI).rotateX(-Math.PI / 2),
+  ball: new THREE.SphereGeometry(1, 8, 6),
+  eyeLid: new THREE.SphereGeometry(0.5, 10, 4, 0, Math.PI * 2, 0, Math.PI * 0.32),
+  iris: new THREE.CircleGeometry(0.2, 10),
+  pupil: new THREE.CircleGeometry(0.08, 8),
+  barrel: new THREE.CylinderGeometry(0.06, 0.07, 0.5, 6).rotateX(Math.PI / 2),
+  ear: new THREE.ConeGeometry(0.13, 0.38, 4),
+  bowl: new THREE.CylinderGeometry(0.32, 0.24, 0.16, 10),
+  cageBase: new THREE.CylinderGeometry(0.85, 0.9, 0.12, 12),
+  cageTop: new THREE.CylinderGeometry(0.15, 0.85, 0.3, 12, 1, true),
+};
+
+const MAZE_MAT = {
+  gearBody: flat(PALETTE.lantern),
+  gearTeeth: glow(PALETTE.lantern),
+  gearFake: glow(PALETTE.lantern),                      // flickers in updateArt: the only tell on floor 2
+  pit: glow(0x000000),
+  lid: flat(0xffffff, TEX.door, { side: THREE.DoubleSide }),
+  bugBody: flat(PALETTE.danger),
+  redMetal: flat(PALETTE.danger),
+  eyeWhite: flat(PALETTE.stoneNear),
+  captcha: glow(0xffffff, { map: MAZE_TEX.captcha }),
+  flame: glow(0xffffff, { map: MAZE_TEX.flame[0], transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }),
+  paper: flat(PALETTE.stoneNear),
+  food: glow(PALETTE.lantern),
+  hint: glow(PALETTE.lantern, { transparent: true, opacity: 0.6, depthWrite: false }),
+  pupil: glow(PALETTE.bg),
+  white: glow(0xffffff),
+};
+
+function updateMazeShared(time) {
+  MAZE_MAT.flame.map = MAZE_TEX.flame[Math.floor(time * 8) % 2];
+  // Fake gears stutter: mostly normal, with short dark blinks at uneven times.
+  const k = Math.floor(time * 10);
+  MAZE_MAT.gearFake.color.set(PALETTE.lantern).multiplyScalar((k * 7919) % 13 < 3 ? 0.25 : 1);
+  MAZE_MAT.hint.opacity = Math.floor(time * 2) % 2 ? 0.35 : 0.7;
+}
+
+// Smoothly move a number toward a goal, the same speed at any frame rate.
+const ease = (v, goal, dt, speed = 10) => v + (goal - v) * Math.min(1, dt * speed);
+
+const digitMats = new Map();
+function digitMaterial(n) {
+  const s = String(n);
+  if (!digitMats.has(s)) {
+    const tex = pixelTexture(drawCanvas(8, 8, (g) => {
+      g.fillStyle = H_BG; g.fillRect(0, 0, 8, 8);
+      drawText(g, s, Math.floor((8 - textWidth(s)) / 2), 1, H_LANTERN);
+    }));
+    digitMats.set(s, glow(0xffffff, { map: tex }));
+  }
+  return digitMats.get(s);
+}
+
+// ---------------------------------------------------------------- floor and level pieces
+
+export function createRoundFloor(radius = 14) {
+  const root = new THREE.Group();
+  root.name = 'roundFloor';
+  if (!floorImage) floorImage = stoneCanvas(32, 16, 12, 20, ['#444246', '#403e42', '#47454a'], hex(PALETTE.gap));
+  const topTex = pixelTexture(floorImage, true);
+  topTex.repeat.set(radius, radius);                               // 2 x 2 m per picture, like createFloor
+  const sideTex = pixelTexture(TEX.stone.image, true);
+  sideTex.repeat.set((Math.PI * 2 * radius) / WALL_TILE, 0.6 / WALL_TILE);
+  const slab = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.97, 0.6, 48),
+    [flat(0xffffff, sideTex), flat(0xffffff, topTex), MAT.floorSide]);
+  slab.position.y = -0.3;
+  slab.receiveShadow = true;
+  root.add(slab);
+
+  // A low stone edge of separate blocks, 0.6 high, just inside the radius, so the drop is clear.
+  const count = Math.max(12, Math.floor((Math.PI * 2 * radius) / 1.1));
+  const rim = new THREE.InstancedMesh(GEO.box, MAT.stone, count);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2, r = radius - 0.25, len = (Math.PI * 2 * r) / count - 0.08;
+    p.set(Math.sin(a) * r, 0.3, Math.cos(a) * r);
+    q.setFromAxisAngle(up, a);
+    s.set(len, 0.5 + (i % 3) * 0.05, 0.4);
+    rim.setMatrixAt(i, m.compose(p, q, s));
+  }
+  rim.castShadow = rim.receiveShadow = true;
+  root.add(rim);
+
+  // A few shallow dents, a nod to the Swiss cheese on the plan board. Not holes: they stay walkable.
+  const dents = new THREE.InstancedMesh(MAZE_GEO.disc, MAT.stoneFar, 10);
+  for (let i = 0; i < 10; i++) {
+    const a = rand() * Math.PI * 2, r = radius * (0.25 + rand() * 0.6), size = 0.3 + rand() * 0.5;
+    dents.setMatrixAt(i, m.compose(p.set(Math.sin(a) * r, 0.012, Math.cos(a) * r), q.identity(), s.set(size, 1, size)));
+  }
+  dents.receiveShadow = true;
+  root.add(dents);
+  root.userData.radius = radius;
+  root.userData.walkRadius = radius - 0.5;                         // inside the stone edge
+  return root;
+}
+
+export function createGear(n = 1) {
+  const root = new THREE.Group();
+  root.name = 'gear';
+  const hover = new THREE.Group();
+  hover.position.y = 1;
+  const wheel = new THREE.Group();
+  wheel.add(mesh(MAZE_GEO.gearBody, MAZE_MAT.gearBody, 0, 0, 0, false, false));
+  const teeth = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const t = block(MAZE_MAT.gearTeeth, 0.15, 0.15, 0.12, Math.sin(a) * 0.38, Math.cos(a) * 0.38, 0, false, false);
+    t.rotation.z = -a;
+    teeth.push(t);
+    wheel.add(t);
+  }
+  hover.add(wheel);
+  const face = mesh(MAZE_GEO.gearFace, digitMaterial(n), 0, 0, 0.062, false, false);
+  const back = mesh(MAZE_GEO.gearFace, digitMaterial(n), 0, 0, -0.062, false, false);
+  back.rotation.y = Math.PI;
+  hover.add(face, back);
+  root.add(hover);
+  root.userData.n = n;
+  root.userData.setFake = (fake) => { for (const t of teeth) t.material = fake ? MAZE_MAT.gearFake : MAZE_MAT.gearTeeth; };
+  const phase = rand() * 6;
+  animate(root, (dt, t) => {
+    wheel.rotation.z -= dt * 1.5;
+    hover.rotation.y += dt * 0.8;
+    hover.position.y = 1 + Math.round(Math.sin(t * 2 + phase) * 4) / 40;   // bobs in small steps
+  });
+  return root;
+}
+
+export function createHole() {
+  const root = new THREE.Group();
+  root.name = 'hole';
+  root.add(mesh(MAZE_GEO.holeRim, MAT.stone, 0, 0.02, 0, false, true));
+  const pit = mesh(MAZE_GEO.disc, MAZE_MAT.pit, 0, 0.015, 0, false, false);
+  pit.scale.set(1.2, 1, 1.2);
+  root.add(pit);
+  const edge = mesh(MAZE_GEO.ring, MAT.info, 0, 0.03, 0, false, false);
+  edge.scale.set(1.25, 1, 1.25);
+  edge.visible = false;
+  root.add(edge);
+  const lidA = mesh(MAZE_GEO.lidA, MAZE_MAT.lid, 0, 0.06, 0, false, true);
+  const lidB = mesh(MAZE_GEO.lidB, MAZE_MAT.lid, 0, 0.06, 0, false, true);
+  const lock = block(MAT.ledDanger, 0.2, 0.05, 0.2, 0, 0.08, 0, false);
+  root.add(lidA, lidB, lock);
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: PALETTE.info, map: TEX.beam, transparent: true, opacity: 0.5,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  });
+  const beam = mesh(GEO.beam, beamMat, 0, 0, 0, false, false);
+  beam.scale.set(2.2, 0.6, 2.2);
+  beam.visible = false;
+  root.add(beam);
+  const light = lamp(PALETTE.info, 0, 5);
+  light.position.set(0, 1.2, 0);
+  root.add(light);
+
+  let open = false, slide = 0;
+  root.userData.radius = 1.2;
+  root.userData.setOpen = (v) => {
+    open = !!v;
+    lock.visible = !open;
+    edge.visible = beam.visible = open;
+    setLamp(light, PALETTE.info, open ? 3 : 0);
+  };
+  animate(root, (dt) => {
+    slide = ease(slide, open ? 1.35 : 0, dt, 5);
+    lidA.position.z = -slide;
+    lidB.position.z = slide;
+  });
+  return root;
+}
+
+export function createBelt(len = 8, width = 2) {
+  const root = new THREE.Group();
+  root.name = 'belt';
+  const tex = pixelTexture(MAZE_TEX.chevron, true);
+  tex.repeat.set(width, len);                                       // one arrow per metre
+  const surface = mesh(new THREE.PlaneGeometry(width, len).rotateX(-Math.PI / 2), glow(0xffffff, { map: tex }), 0, 0.04, 0, false, false);
+  root.add(surface);
+  for (const side of [-1, 1]) root.add(block(MAT.stoneFar, 0.12, 0.1, len, side * (width / 2 + 0.06), 0.05, 0));
+  let speed = 3, offset = 0;
+  root.userData.speed = speed;
+  root.userData.setSpeed = (v) => { speed = v; root.userData.speed = v; };
+  animate(root, (dt) => {
+    offset = (offset + speed * dt) % 1;
+    tex.offset.y = Math.floor(offset * 16) / 16;                    // whole pixels only
+  });
+  return root;
+}
+
+export function createFirewall(len = 6) {
+  const root = new THREE.Group();
+  root.name = 'firewall';
+  root.add(mesh(wallGeometry(len, 0.12, 0.4), MAT.door));
+  const vents = block(MAT.ledDanger, len - 0.1, 0.03, 0.12, 0, 0.13, 0, false);
+  root.add(vents);
+  const geo = new THREE.PlaneGeometry(len, 2).translate(0, 1.12, 0);
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * len);      // 1 m of flame per picture
+  const flames = mesh(geo, MAZE_MAT.flame, 0, 0, 0, false, false);
+  root.add(flames);
+  const light = lamp(PALETTE.danger, 0, 5);
+  light.position.set(0, 1, 0);
+  root.add(light);
+  let on = false, warn = false;
+  const show = () => {
+    flames.visible = on || warn;
+    flames.scale.y = on ? 1 : 0.3;
+    flames.position.y = on ? 0 : 0.8;                               // short sputter just above the vents
+    setLamp(light, PALETTE.danger, on ? 4 : warn ? 1 : 0);
+  };
+  root.userData.setOn = (v) => { on = !!v; show(); };
+  root.userData.setWarn = (v) => { warn = !!v; show(); };           // optional: a short sputter before it turns on
+  show();
+  return root;
+}
+
+export function createPowerBox() {
+  const root = new THREE.Group();
+  root.name = 'powerBox';
+  root.add(mesh(wallGeometry(0.8, 1.6, 0.5), MAT.door));
+  const boltMat = glow(PALETTE.lantern, { map: MAZE_TEX.bolt });
+  const panel = mesh(new THREE.PlaneGeometry(0.5, 0.5), boltMat, 0, 1.15, 0.252, false);
+  root.add(panel);
+  const bars = [0, 1, 2, 3].map((i) => {
+    const b = block(MAT.info, 0.12, 0.08, 0.02, -0.21 + i * 0.14, 0.72, 0.255, false);
+    root.add(b);
+    return b;
+  });
+  const zapMat = glow(PALETTE.info, { transparent: true, opacity: 0, depthWrite: false, fog: false });
+  const zapRing = mesh(MAZE_GEO.ring, zapMat, 0, 0.05, 0, false, false);
+  zapRing.visible = false;
+  root.add(zapRing);
+  let zapT = -1, zapR = 5;
+  root.userData.setCharge = (c) => {
+    c = clamp01(c);
+    bars.forEach((b, i) => { b.material = c >= (i + 1) / 4 ? MAT.info : MAT.stoneFar; });
+    boltMat.color.set(PALETTE.lantern).multiplyScalar(c >= 1 ? 1 : 0.3);
+  };
+  root.userData.zap = (radius = 5) => { zapR = radius; zapT = 0; zapRing.visible = true; };
+  root.userData.setCharge(1);
+  animate(root, (dt) => {
+    if (zapT < 0) return;
+    zapT += dt;
+    const k = Math.min(1, zapT / 0.4);
+    const r = 0.5 + (zapR - 0.5) * k;
+    zapRing.scale.set(r, 1, r);
+    zapMat.opacity = k < 1 ? [1, 0.7, 0.4][Math.floor(k * 3)] : 0;    // fades in steps
+    if (k >= 1) { zapT = -1; zapRing.visible = false; }
+  });
+  return root;
+}
+
+export function createCage() {
+  const root = new THREE.Group();
+  root.name = 'cage';
+  root.add(mesh(MAZE_GEO.cageBase, MAT.stoneFar, 0, 0.06, 0));
+  const lock = block(MAT.ledDanger, 0.16, 0.08, 0.03, 0, 0.07, 0.88, false);
+  root.add(lock);
+  const bars = new THREE.Group();
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    bars.add(block(MAT.stoneMid, 0.05, 1.7, 0.05, Math.sin(a) * 0.8, 0.97, Math.cos(a) * 0.8));
+  }
+  bars.add(mesh(MAZE_GEO.cageTop, MAT.stoneMid, 0, 1.97, 0));
+  bars.add(block(MAT.stoneMid, 0.06, 0.25, 0.06, 0, 2.2, 0));       // hook
+  root.add(bars);
+  let open = false;
+  root.userData.innerRadius = 0.75;
+  root.userData.setOpen = (v) => { open = !!v; lock.material = open ? MAT.info : MAT.ledDanger; };
+  animate(root, (dt) => {
+    bars.position.y = ease(bars.position.y, open ? 2.4 : 0, dt, 3);  // the bars lift up and away
+  });
+  return root;
+}
+
+export function createScreen(w = 2) {
+  const root = new THREE.Group();
+  root.name = 'screen';
+  const n = Math.max(2, Math.round(w / 0.5)), angle = 0.35, p = w / n / Math.cos(angle);
+  for (let i = 0; i < n; i++) {
+    const panel = new THREE.Group();
+    panel.position.x = -w / 2 + (i + 0.5) * (w / n);
+    panel.rotation.y = i % 2 ? angle : -angle;
+    panel.add(block(MAZE_MAT.paper, p - 0.04, 1.8, 0.03, 0, 1.05, 0));
+    panel.add(block(MAT.stoneFar, p, 0.08, 0.05, 0, 0.12, 0));
+    panel.add(block(MAT.stoneFar, p, 0.08, 0.05, 0, 1.98, 0));
+    panel.add(block(MAT.stoneFar, 0.05, 2, 0.05, p / 2 - 0.02, 1, 0));
+    root.add(panel);
+  }
+  root.userData.size = { w, h: 2, d: p * Math.sin(angle) + 0.05 };   // footprint for collisions and sight
+  return root;
+}
+
+// ---------------------------------------------------------------- enemies and traps
+
+// Shared "knocked down" helper: the rig tips onto its back (-z) and the eyes go dark.
+function downable(root, fall, eyes, onMat) {
+  let down = false;
+  root.userData.setDown = (v) => {
+    down = !!v;
+    for (const e of eyes) e.material = down ? MAT.stoneFar : onMat;
+  };
+  return (dt) => { fall.rotation.x = ease(fall.rotation.x, down ? -Math.PI / 2 : 0, dt, 8); };
+}
+
+export function createCaptchaBot() {
+  const root = new THREE.Group();
+  root.name = 'captchaBot';
+  const fall = new THREE.Group(), rig = new THREE.Group();
+  rig.add(block(MAT.stoneFar, 0.2, 0.4, 0.25, -0.17, 0.2, 0));      // legs
+  rig.add(block(MAT.stoneFar, 0.2, 0.4, 0.25, 0.17, 0.2, 0));
+  rig.add(block(MAT.stoneMid, 0.7, 0.6, 0.5, 0, 0.7, 0));           // body
+  rig.add(block(MAT.stoneMid, 0.5, 0.35, 0.45, 0, 1.18, 0));        // head
+  const eye = block(MAT.danger, 0.22, 0.08, 0.03, 0, 1.2, 0.235, false);
+  rig.add(eye);
+  rig.add(block(MAT.stoneFar, 0.04, 0.22, 0.04, 0.12, 1.46, 0));    // antenna
+  rig.add(block(MAT.ledDanger, 0.08, 0.08, 0.08, 0.12, 1.6, 0, false));
+  rig.add(block(MAT.stoneFar, 0.86, 0.86, 0.05, 0, 0.82, 0.3));     // the sign it holds up
+  rig.add(mesh(new THREE.PlaneGeometry(0.76, 0.76), MAZE_MAT.captcha, 0, 0.82, 0.327, false));
+  for (const side of [-1, 1]) rig.add(block(MAT.stoneMid, 0.12, 0.12, 0.3, side * 0.4, 0.82, 0.15));   // arms
+  fall.add(rig);
+  root.add(fall);
+  const walk = walker(root, rig, 0.05, 0.05);
+  const tip = downable(root, fall, [eye], MAT.danger);
+  animate(root, (dt) => { walk(dt); tip(dt); });
+  return root;
+}
+
+export function createIdsEye() {
+  const root = new THREE.Group();
+  root.name = 'idsEye';
+  const float = new THREE.Group();
+  float.position.y = 2.4;
+  const head = new THREE.Group();
+  head.rotation.x = 0.35;                                           // looks down toward +z
+  const ball = mesh(MAZE_GEO.ball, MAZE_MAT.eyeWhite);
+  ball.scale.setScalar(0.45);
+  head.add(ball);
+  const irisMat = glow(PALETTE.lantern);
+  head.add(mesh(MAZE_GEO.iris, irisMat, 0, 0, 0.452, false));
+  head.add(mesh(MAZE_GEO.pupil, MAZE_MAT.pupil, 0, 0, 0.456, false));
+  const top = mesh(MAZE_GEO.eyeLid, MAZE_MAT.redMetal);
+  const bottom = mesh(MAZE_GEO.eyeLid, MAZE_MAT.redMetal);
+  bottom.rotation.x = Math.PI;
+  head.add(top, bottom);
+  for (let i = -2; i <= 2; i++) {                                   // lashes
+    const l = block(MAT.stoneFar, 0.04, 0.2, 0.04, i * 0.12, 0.52, 0.1);
+    l.rotation.z = -i * 0.25;
+    head.add(l);
+  }
+  float.add(head);
+  root.add(float);
+  root.userData.head = head;
+  root.userData.setAlert = (t) => irisMat.color.set(PALETTE.lantern).lerp(C_DANGER, clamp01(t));
+  const phase = rand() * 6;
+  animate(root, (dt, t) => { float.position.y = 2.4 + Math.round(Math.sin(t * 1.5 + phase) * 3) / 30; });
+  return root;
+}
+
+export function createAntivirusBug() {
+  const root = new THREE.Group();
+  root.name = 'antivirusBug';
+  const rig = new THREE.Group();
+  const body = mesh(MAZE_GEO.ball, MAZE_MAT.bugBody, 0, 0.18, 0);
+  body.scale.set(0.22, 0.13, 0.29);
+  rig.add(body);
+  const headBall = mesh(MAZE_GEO.ball, MAT.stoneFar, 0, 0.17, 0.3);
+  headBall.scale.setScalar(0.1);
+  rig.add(headBall);
+  for (const side of [-1, 1]) rig.add(block(MAT.lantern, 0.04, 0.04, 0.03, side * 0.05, 0.2, 0.39, false));   // eyes
+  const legs = [];
+  for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.15, 0.13, -0.12 + i * 0.12);
+    pivot.add(block(MAT.stoneFar, 0.22, 0.03, 0.03, side * 0.11, -0.05, 0));
+    pivot.rotation.z = side * 0.4;
+    legs.push(pivot);
+    rig.add(pivot);
+  }
+  const sparks = [block(MAT.ledInfo, 0.05, 0.05, 0.05, 0.12, 0.38, 0, false), block(MAT.ledInfo, 0.05, 0.05, 0.05, -0.1, 0.42, 0.1, false)];
+  sparks.forEach((s) => { s.visible = false; rig.add(s); });
+  root.add(rig);
+  rig.scale.setScalar(1.4);                                         // about 0.85 long, so a swarm reads in the dark
+  let stunned = false, phase = 0, primed = false;
+  const last = new THREE.Vector3();
+  root.userData.setStunned = (v) => { stunned = !!v; };
+  animate(root, (dt, t) => {
+    let speed = 0;
+    if (primed && dt > 0) speed = Math.min(8, Math.hypot(root.position.x - last.x, root.position.z - last.z) / dt);
+    last.copy(root.position); primed = true;
+    phase += speed * dt * 4;
+    legs.forEach((l, i) => { l.rotation.y = speed > 0.3 && !stunned ? Math.sin(phase * Math.PI + i * 2) * 0.5 : 0; });
+    rig.rotation.z = ease(rig.rotation.z, stunned ? Math.PI : 0, dt, 12);           // stunned: flipped on its back
+    rig.position.y = ease(rig.position.y, stunned ? 0.5 : 0, dt, 12);
+    const blink = Math.floor(t * 8) % 2 === 0;
+    sparks[0].visible = stunned && blink;
+    sparks[1].visible = stunned && !blink;
+  });
+  return root;
+}
+
+export function createTurret() {
+  const root = new THREE.Group();
+  root.name = 'turret';
+  for (let i = 0; i < 3; i++) {                                     // tripod
+    const a = (i / 3) * Math.PI * 2 + Math.PI;
+    const leg = block(MAT.stoneFar, 0.06, 1.15, 0.06, Math.sin(a) * 0.3, 0.55, Math.cos(a) * 0.3);
+    leg.rotation.set(Math.cos(a) * 0.3, 0, -Math.sin(a) * 0.3);
+    root.add(leg);
+  }
+  const head = new THREE.Group();
+  head.position.y = 1.2;
+  head.add(block(MAZE_MAT.redMetal, 0.5, 0.45, 0.5, 0, 0, 0));
+  head.add(block(MAT.stoneFar, 0.54, 0.06, 0.54, 0, 0.25, 0));
+  const lensMat = glow(0xffffff, { map: MAZE_TEX.cross });
+  head.add(mesh(new THREE.PlaneGeometry(0.26, 0.26), lensMat, -0.08, 0.04, 0.252, false));
+  head.add(mesh(MAZE_GEO.barrel, MAT.stoneFar, 0.12, -0.08, 0.45));
+  const laserMat = glow(PALETTE.danger, { transparent: true, opacity: 0, depthWrite: false, fog: false });
+  const laser = block(laserMat, 0.025, 0.025, 1, 0.12, -0.08, 0.7, false);
+  laser.visible = false;
+  head.add(laser);
+  const flash = block(MAZE_MAT.white, 0.2, 0.2, 0.2, 0.12, -0.08, 0.75, false);
+  flash.visible = false;
+  head.add(flash);
+  root.add(head);
+  root.userData.head = head;
+  let charge = 0, flashT = 0;
+  // Laser from the barrel tip, straight ahead (+z), this many metres long. 0 hides it.
+  root.userData.setLaser = (length) => {
+    laser.visible = length > 0;
+    if (length > 0) { laser.scale.z = length; laser.position.z = 0.7 + length / 2; }
+  };
+  root.userData.setCharge = (t) => { charge = clamp01(t); };      // 0..1 while it watches you: the laser blinks faster
+  root.userData.fire = () => { flashT = 0.12; };
+  animate(root, (dt, t) => {
+    const rate = 2 + charge * 12;
+    laserMat.opacity = charge >= 1 ? 1 : (Math.floor(t * rate) % 2 ? 0.25 : 0.4 + charge * 0.6);
+    lensMat.color.set(0xffffff).lerp(C_DANGER, charge * 0.6);
+    flashT -= dt;
+    flash.visible = flashT > 0;
+  });
+  return root;
+}
+
+export function createMouseTrap(n = 1) {
+  const root = new THREE.Group();
+  root.name = 'mouseTrap';
+  root.add(block(MAT.stoneMid, 1, 0.08, 0.6, 0, 0.04, 0));
+  root.add(block(MAT.stoneFar, 0.3, 0.03, 0.2, 0, 0.095, 0.05));     // trigger plate
+  const bar = new THREE.Group();
+  bar.position.set(0, 0.1, 0);
+  bar.add(block(MAT.stoneFar, 0.03, 0.03, 0.26, -0.4, 0, -0.13), block(MAT.stoneFar, 0.03, 0.03, 0.26, 0.4, 0, -0.13),
+    block(MAT.stoneFar, 0.83, 0.03, 0.03, 0, 0, -0.26));
+  root.add(bar);
+  const gear = createGear(n);
+  gear.userData.setFake(true);
+  root.add(gear);
+  root.userData.gear = gear;
+  let snapped = false;
+  root.userData.snap = () => { snapped = true; gear.visible = false; };
+  root.userData.reset = () => { snapped = false; gear.visible = true; };
+  animate(root, (dt) => { bar.rotation.x = ease(bar.rotation.x, snapped ? Math.PI : 0, dt, 25); });
+  return root;
+}
+
+export function createWatchdog() {
+  const root = new THREE.Group();
+  root.name = 'watchdog';
+  const rig = new THREE.Group();
+  for (const [x, z] of [[-0.3, -0.45], [0.3, -0.45], [-0.3, 0.45], [0.3, 0.45]]) rig.add(block(MAT.stoneFar, 0.22, 0.55, 0.22, x, 0.275, z));
+  rig.add(block(MAZE_MAT.redMetal, 0.9, 0.7, 1.3, 0, 0.9, 0));        // body
+  const tail = block(MAZE_MAT.redMetal, 0.12, 0.12, 0.45, 0, 1.15, -0.8);
+  tail.rotation.x = 0.6;
+  rig.add(tail);
+  const head = new THREE.Group();
+  head.position.set(0, 1.35, 0.7);
+  head.add(block(MAZE_MAT.redMetal, 0.7, 0.55, 0.55, 0, 0, 0));
+  head.add(block(MAT.stoneFar, 0.5, 0.2, 0.3, 0, -0.18, 0.38));       // snout
+  head.add(block(MAZE_MAT.pupil, 0.42, 0.06, 0.02, 0, -0.2, 0.535, false));   // mouth
+  for (let i = 0; i < 4; i++) {                                     // teeth
+    const tooth = block(MAZE_MAT.white, 0.05, 0.06, 0.02, -0.15 + i * 0.1, -0.15, 0.54, false);
+    head.add(tooth);
+  }
+  const eyes = [-1, 1].map((side) => {
+    const e = block(MAT.lantern, 0.16, 0.06, 0.02, side * 0.18, 0.1, 0.28, false);
+    e.rotation.z = side * -0.35;                                    // angry slant
+    head.add(e);
+    return e;
+  });
+  for (const side of [-1, 1]) {
+    const ear = mesh(MAZE_GEO.ear, MAT.stoneFar, side * 0.24, 0.44, -0.05);
+    ear.rotation.z = side * -0.25;
+    head.add(ear);
+  }
+  rig.add(head);
+  // The countdown on its chest.
+  const timerCanvas = drawCanvas(16, 8, () => {});
+  const timerTex = pixelTexture(timerCanvas);
+  rig.add(block(MAT.stoneFar, 0.56, 0.3, 0.04, 0, 0.82, 0.66));
+  rig.add(mesh(new THREE.PlaneGeometry(0.5, 0.25), glow(0xffffff, { map: timerTex }), 0, 0.82, 0.682, false));
+  const light = lamp(PALETTE.danger, 3, 6);
+  light.position.set(0, 1.6, 1.3);
+  rig.add(light);
+  root.add(rig);
+
+  let shown = null, distracted = false;
+  root.userData.setTime = (seconds) => {
+    const s = Math.max(0, Math.ceil(seconds));
+    const text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (text === shown) return;                                     // only redraw when the number changes
+    shown = text;
+    const g = timerCanvas.getContext('2d');
+    g.fillStyle = H_BG; g.fillRect(0, 0, 16, 8);
+    drawText(g, text, Math.floor((16 - textWidth(text)) / 2), 1, s <= 10 ? H_DANGER : H_LANTERN);
+    timerTex.needsUpdate = true;
+  };
+  root.userData.setDistracted = (v) => {                            // head down at the bowl, eyes dim
+    distracted = !!v;
+    for (const e of eyes) e.material = distracted ? MAT.stoneMid : MAT.lantern;
+  };
+  root.userData.setTime(30);
+  const walk = walker(root, rig, 0.08, 0.03);
+  animate(root, (dt, t) => {
+    walk(dt);
+    head.rotation.x = ease(head.rotation.x, distracted ? 0.55 : 0, dt, 6);
+    tail.rotation.y = distracted ? Math.sin(t * 12) * 0.5 : 0;
+  });
+  return root;
+}
+
+export function createBowl() {
+  const root = new THREE.Group();
+  root.name = 'bowl';
+  root.add(mesh(MAZE_GEO.bowl, MAT.hood, 0, 0.08, 0));
+  const food = mesh(MAZE_GEO.disc, MAZE_MAT.food, 0, 0.165, 0, false, false);
+  food.scale.set(0.27, 1, 0.27);
+  root.add(food);
+  const hint = mesh(MAZE_GEO.ring, MAZE_MAT.hint, 0, 0.02, 0, false, false);
+  hint.scale.set(0.6, 1, 0.6);
+  root.add(hint);
+  root.userData.setUsed = (v) => { food.visible = hint.visible = !v; };
+  return root;
 }
