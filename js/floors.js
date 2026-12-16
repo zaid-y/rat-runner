@@ -41,12 +41,12 @@ export const FLOORS = {
   },
   4: {
     name: 'Runtime', place: 'the container yard', puzzle: 1, radius: 14, start: [0, 12],
-    hint: 'Two gears behind the containers. Antivirus bugs swarm you up close. The power box (E) stuns every bug near it.',
+    hint: 'Two gears behind the containers. Red antivirus men swarm you up close. The power box (E) stuns every one of them near it.',
     blocks: [[-6, -6, 6, 2.4, 2.4], [6, -2, 2.4, 6, 2.4], [-3, 5, 6, 2.4, 2.4], [7, 8, 4, 2.4, 2.4]],
     gears: [{ n: 1, x: -9, z: -9 }, { n: 2, x: 11, z: 1 }],
     hole: [0, -8],
     power: { x: 1, z: -4, face: 0 },
-    // Bugs start and wander far from the hole (Designer): each wanders within bugHome of its start, and every start
+    // The antivirus men ("bugs" in the code) start and wander far from the hole (Designer): each wanders within bugHome of its start, and every start
     // is at least bugHoleClear + bugHome from the hole, so the hole is safe unless a bug follows you there.
     bugHome: 2.5, bugHoleClear: 7,
     bugs: [[-10, -1], [-11, 3], [-11, -4], [10, 3], [11, 6], [11, -3], [2, 4], [-9, 8]],

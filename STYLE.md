@@ -41,6 +41,8 @@ Do not use bright yellow, cyan or green.
    and flat materials with no metal or gloss.
 6. **Characters.** Few colours, simple shapes, dark clothes, and one bright detail: a lamp, a visor or a badge.
    Keep them as 3D models, not flat pictures, because the player must see which way a guard is looking.
+   The player (hamster) and four maze enemies (lizard, cowboy dog, red antivirus man, man in a suit) are Tripo models in `models/`. They keep their own
+   colours, with a 256-pixel picture, hard pixel edges and the same stepped light.
 7. **Very little on screen.** Thin flat bars at the bottom centre, no boxes or rounded panels.
    Text in a pixel font (Pixelify Sans from Google Fonts, with `monospace` as fallback).
 

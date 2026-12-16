@@ -14,15 +14,15 @@ article { border-left: 3px solid #8886; padding: 0 0 0 14px; margin: 18px 0; } h
 </style>
 <h1>AI usage log</h1>
 <p>This project was made with a team of AI agents in OpenCode Space, through Amazon Bedrock. This page lists what the person asked for and what each AI role did. In Auto mode, Claude Sonnet 5.5 also checks commands for safety; its use is only in the total. Costs are estimates from list prices.</p>
-<p>Total: 98,587,286 tokens in, 715,201 out, about $74.3287. This also covers turns from before the log recorded each role.</p>
+<p>Total: 105,737,117 tokens in, 735,568 out, about $80.2835. This also covers turns from before the log recorded each role.</p>
 <div class="wide"><table>
 <tr><th>Role</th><th>Job</th><th>Turns</th><th>Models</th><th>Tokens in / out</th><th>Cost</th><th>Files changed</th></tr>
-<tr><td><a href="#lead">Lead</a></td><td>Plans and hands out work.</td><td>49</td><td>Claude Opus 5.5</td><td>3,006,259 / 22,746</td><td>$6.0200</td><td>0</td></tr>
+<tr><td><a href="#lead">Lead</a></td><td>Plans and hands out work.</td><td>53</td><td>Claude Opus 5.5</td><td>3,364,754 / 24,220</td><td>$6.5586</td><td>0</td></tr>
 <tr><td><a href="#designer">Designer</a></td><td>Decides rules, levels and controls.</td><td>12</td><td>Claude Opus 5.5</td><td>309,996 / 12,191</td><td>$1.3909</td><td>0</td></tr>
-<tr><td><a href="#artist">Artist</a></td><td>Makes the 3D models, lights and effects.</td><td>5</td><td>Claude Opus 5.5</td><td>6,991,770 / 143,756</td><td>$7.3682</td><td>1</td></tr>
+<tr><td><a href="#artist">Artist</a></td><td>Makes the 3D models, lights and effects.</td><td>6</td><td>Claude Opus 5.5</td><td>11,226,797 / 155,829</td><td>$9.7751</td><td>1</td></tr>
 <tr><td><a href="#coder">Coder</a></td><td>Makes the gameplay work.</td><td>19</td><td>Claude Opus 5.5</td><td>64,035,826 / 358,804</td><td>$37.1702</td><td>29</td></tr>
-<tr><td><a href="#tester">Tester</a></td><td>Looks for bugs.</td><td>12</td><td>Claude Opus 5.5</td><td>10,432,677 / 87,753</td><td>$10.3723</td><td>0</td></tr>
-<tr><td><a href="#github">Github</a></td><td>Saves the work to GitHub.</td><td>7</td><td>Claude Opus 5.5</td><td>1,378,268 / 9,671</td><td>$1.6777</td><td>0</td></tr>
+<tr><td><a href="#tester">Tester</a></td><td>Looks for bugs.</td><td>13</td><td>Claude Opus 5.5</td><td>12,294,972 / 92,729</td><td>$12.3577</td><td>0</td></tr>
+<tr><td><a href="#github">Github</a></td><td>Saves the work to GitHub.</td><td>9</td><td>Claude Opus 5.5</td><td>2,072,282 / 11,515</td><td>$2.7017</td><td>0</td></tr>
 </table></div>
 <section id="user"><h2>What the person asked for</h2>
 <article><h3>2026-12-16 01:49 UTC</h3><div class="text">Do not make a game yet. This is only a team test: no files, no commands. Lead, pass the turn to Designer, then Artist, Coder and Tester one at a time. Each of you replies with one short sentence about your role and hands the turn to the next. Lead then confirms everyone answered and stops.</div></article>
@@ -68,6 +68,7 @@ article { border-left: 3px solid #8886; padding: 0 0 0 14px; margin: 18px 0; } h
 <article><h3>2026-12-16 13:39 UTC</h3><div class="text">yes all don&#39;t keep the message too</div></article>
 <article><h3>2026-12-16 13:56 UTC</h3><div class="text">this is for the second and also make a leak part have a 6 stage so it fit the second part after done testing and fixing push to git</div><p>Pictures attached: 1</p></article>
 <article><h3>2026-12-16 14:36 UTC</h3><div class="text">this is the better one so you can see and also keep the theme change js a map</div><p>Pictures attached: 1</p></article>
+<article><h3>2026-12-16 16:42 UTC</h3><div class="text">go see the repo main and upload it </div></article>
 </section>
 <section id="lead"><h2>Lead</h2>
 <article><h3>2026-12-16 01:53 UTC</h3><p class="ai">Model and tokens were not recorded for this turn</p><div class="text">I&#39;m Lead, and I plan the work, hand out tasks and decide when the game is done. This is only a team test, so no files and no commands. Each member replies with one short sentence about their role, then hands the turn to the next member: Designer, then Artist, then Coder, then Tester. Tester hands it back to me at the end.
@@ -460,6 +461,36 @@ Each floor has numbered gear keys and holes leading down. Per the user, we keep 
 
 Add `userData` hooks where something changes, such as on or off, open, or stunned. List them when you&#39;re done, then hand to Coder.</div></article>
 <article><h3>2026-12-16 15:13 UTC</h3><p class="ai">Claude Opus 5.5, effort medium, 2 model calls, 175,871 tokens in, 324 out, about $0.4658</p><div class="text">@Github, the 6-stage version has passed testing and fixing, and the user asked for a push. Please commit everything and push it to `main`. Check for keys or passwords first. Then confirm that GitHub matches, and give the user the link.</div></article>
+<article><h3>2026-12-16 15:15 UTC</h3><p class="ai">Claude Opus 5.5, effort medium, 1 model calls, 88,758 tokens in, 423 out, about $0.0281</p><div class="text">The 6-stage version is finished, tested and saved to `main`: https://github.com/zaid-y/opencode-space-game
+
+**Goal:** sneak through 6 building rooms, from the Lobby to Room 306. At each room&#39;s computer, press E to dive into one floor of the cheese tower, from floor 6 down to floor 1. On each floor, collect the gears, crack the lock on the hole and drop through. That opens the next door. Floor 1 has the file, a 30-second timer and the Watchdog chasing you. After that, hold E on the uplink and choose Leak or Delete. If you&#39;re caught, you restart at your current room&#39;s door.
+
+**Controls:**
+- WASD moves, Shift sneaks, E acts.
+- Drag the mouse to turn the camera and scroll to zoom. Inside a computer, the mouse looks around.
+- Q lets the AI hack for you, at a cost.
+
+Run `python -m http.server`, press Ctrl+F5, then Start. Nobody has played it yet, so please tell us how hard it feels. The 8 enemies and the 5:00 escape aren&#39;t in, because that part of the first board was too small to read.</div></article>
+<article><h3>2026-12-16 16:42 UTC</h3><p class="ai">Claude Opus 5.5, effort medium, 1 model calls, 89,217 tokens in, 215 out, about $0.4504</p><div class="text">I&#39;ll first find out whether anyone has changed `main` on GitHub since our push.
+
+@Github, please fetch `origin/main` and only look: don&#39;t merge, pull or push yet. Report:
+- any new saves since ours, with who made them and what they change, in plain words
+- whether they clash with our files
+- whether our local copy has anything that isn&#39;t on GitHub yet</div></article>
+<article><h3>2026-12-16 16:42 UTC</h3><p class="ai">Claude Opus 5.5, effort medium, 1 model calls, 89,783 tokens in, 517 out, about $0.0310</p><div class="text">GitHub has nothing new, but this computer does. Someone added 5 Tripo 3D models (a hamster player and 4 maze enemies), plus changes to `js/art.js` to load them. I take it that&#39;s what you want uploaded. Nobody has checked them yet, and a broken model load can stop the game, so the Tester gets one quick look before the push.
+
+@Tester, please check the new `models/` folder and the changes in `js/art.js`, `js/floors.js` and `js/netrunner.js`. Look for:
+- the files load from the right paths
+- what happens if a model fails to load
+- size and scale
+- that the 3 tests still pass
+
+Report back to me.</div></article>
+<article><h3>2026-12-16 16:44 UTC</h3><p class="ai">Claude Opus 5.5, effort medium, 1 model calls, 90,737 tokens in, 319 out, about $0.0291</p><div class="text">Your &#34;upload it&#34; counts as asking for the models, so they stay in. First, the one real problem gets fixed: if a model fails to load, the game shouldn&#39;t stop.
+
+@Artist, in `js/art.js`, catch each model&#39;s load on its own. If one fails, use the old block shape for that piece, and the game still starts. Also log a short warning in the browser console. Check that the 3 tests still pass. Then hand to Github to commit everything and push to `main`.
+
+User, Tripo&#39;s free plan may require a credit line. I&#39;ll add one to the start screen if you confirm.</div></article>
 </section>
 <section id="designer"><h2>Designer</h2>
 <article><h3>2026-12-16 01:53 UTC</h3><p class="ai">Model and tokens were not recorded for this turn</p><div class="text">I&#39;m Designer, and I set the game&#39;s rules, levels, controls, difficulty and starting numbers.
@@ -1491,6 +1522,223 @@ $s = Get-Content &#34;$t\showshot.mjs&#34; -Raw
 $s = $s -replace &#34;const views = \[.*?\];&#34;, &#34;await evalJS(``(()=&#62;{for (const [k,ry] of [[&#39;gear&#39;,0],[&#39;gear2&#39;,Math.PI]]) { const g=items[k]; g.userData._tick=()=&#62;{}; g.children[0].rotation.y=ry; } items.gear.position.set(-1,0,4); items.gear2.position.set(1,0,4);})()``); const views = [[&#39;g-front&#39;,&#39;0,1.2,6.5,0,1,0&#39;],[&#39;g-back&#39;,&#39;0,1.2,1.5,0,1,10&#39;]];&#34;
 $s | Set-Content &#34;$t\gearshot.mjs&#34;
 node &#34;$t\gearshot.mjs&#34;</code></li><li><code>node --check js/art.js; Stop-Process -Id (Get-Content &#34;~\AppData\Local\Temp\opencode\showsrv.pid&#34;) -ErrorAction SilentlyContinue; Copy-Item js\art.js &#34;~\AppData\Local\Temp\opencode\arttest\art2.js&#34;; (Get-Content js\art.js -Raw) -replace &#34;from &#39;three&#39;&#34;, &#34;from &#39;./three.module.js&#39;&#34; | Set-Content &#34;~\AppData\Local\Temp\opencode\arttest\art.js&#34; -NoNewline; node &#34;~\AppData\Local\Temp\opencode\arttest\cone.mjs&#34;</code></li></ul></article>
+<article><h3>2026-12-16 16:47 UTC</h3><p class="ai">Claude Opus 5.5, effort medium, 16 model calls, 4,235,027 tokens in, 12,073 out, about $2.4069</p><div class="text">@Github, the model-load fix is in `js/art.js`, so please commit everything and push to `main`. That includes the new `models/` folder and the other changed files.
+
+- **The fix:** each of the 5 models now loads on its own. If one fails or takes over 10 seconds, the browser console shows a short warning and that piece uses its old block shape. The game still starts.
+- **Checked in headless Chrome:** the game started with all models, with 4 missing and 1 broken, and with none at all. The block pieces built and their `userData` hooks worked.
+- **Tests:** all 3 pass, and the syntax check passes.</div><p>Files changed</p><ul><li><code>js/art.js</code></li></ul><p>Commands run</p><ul><li><code>git diff --stat; git diff js/art.js | Select-Object -First 400</code></li><li><code>git diff js/art.js | Select-Object -Skip 400; git diff js/netrunner.js js/floors.js test/floors.test.mjs STYLE.md</code></li><li><code>Select-String -Path js/art.js -Pattern &#34;export function createPlayer|const loadModel|function modelRig|export function createCaptchaBot|export function createIdsEye|export function createAntivirusMan|export function createTurret|export function createMouseTrap|GLTFLoader|MAZE_GEO = |MAZE_MAT = |  ball:|  redMetal|  white:&#34; | ForEach-Object { &#34;$($_.LineNumber): $($_.Line)&#34; }</code></li><li><code>$c = Get-Content js/art.js -Raw; $i = $c.IndexOf(&#34;const loadModel = async&#34;); $c.Substring($i - 300, 300)</code></li><li><code>Select-String -Path js/netrunner.js,js/main.js -Pattern &#34;userData\.head|\.head\b&#34; | ForEach-Object { &#34;$($_.Filename):$($_.LineNumber): $($_.Line.Trim())&#34; }</code></li><li><code>@&#39;
+
+// ---------------------------------------------------------------- block fallbacks
+// Used only when a model in models/ fails to load. Same size class and the same userData hooks as the model version.
+
+let FB = null;                                       // shapes and materials, made the first time a fallback is needed
+function fallbackParts() {
+  if (FB) return FB;
+  const captcha = pixelTexture(drawCanvas(16, 16, (g) =&#62; {             // a 3 x 3 &#34;pick the squares&#34; grid, one square red
+    g.fillStyle = H_BG; g.fillRect(0, 0, 16, 16);
+    g.fillStyle = H_LANTERN;
+    for (const p of [0, 5, 10, 15]) { g.fillRect(p, 0, 1, 16); g.fillRect(0, p, 16, 1); }
+    g.fillStyle = H_DANGER; g.fillRect(6, 6, 4, 4);
+    g.fillStyle = hex(PALETTE.stoneMid); g.fillRect(2, 2, 2, 2); g.fillRect(12, 12, 2, 2); g.fillRect(12, 2, 2, 2);
+  }));
+  const cross = pixelTexture(drawCanvas(8, 8, (g) =&#62; {                 // turret lens with crosshairs
+    g.fillStyle = &#39;#ffffff&#39;; g.fillRect(1, 1, 6, 6);
+    g.fillStyle = H_BG; g.fillRect(3, 0, 2, 8); g.fillRect(0, 3, 8, 2);
+    g.fillStyle = H_DANGER; g.fillRect(3, 3, 2, 2);
+  }));
+  FB = {
+    sign: new THREE.PlaneGeometry(0.76, 0.76),
+    lens: new THREE.PlaneGeometry(0.26, 0.26),
+    eyeLid: new THREE.SphereGeometry(0.5, 10, 4, 0, Math.PI * 2, 0, Math.PI * 0.32),
+    iris: new THREE.CircleGeometry(0.2, 10),
+    pupil: new THREE.CircleGeometry(0.08, 8),
+    barrel: new THREE.CylinderGeometry(0.06, 0.07, 0.5, 6).rotateX(Math.PI / 2),
+    captcha: glow(0xffffff, { map: captcha }),
+    cross,
+    bugBody: flat(PALETTE.danger),
+    eyeWhite: flat(PALETTE.stoneNear),
+  };
+  return FB;
+}
+
+function blockCaptchaBot() {
+  const P = fallbackParts();
+  const root = new THREE.Group();
+  root.name = &#39;captchaBot&#39;;
+  const fall = new THREE.Group(), rig = new THREE.Group();
+  rig.add(block(MAT.stoneFar, 0.2, 0.4, 0.25, -0.17, 0.2, 0));      // legs
+  rig.add(block(MAT.stoneFar, 0.2, 0.4, 0.25, 0.17, 0.2, 0));
+  rig.add(block(MAT.stoneMid, 0.7, 0.6, 0.5, 0, 0.7, 0));           // body
+  rig.add(block(MAT.stoneMid, 0.5, 0.35, 0.45, 0, 1.18, 0));        // head
+  const eye = block(MAT.danger, 0.22, 0.08, 0.03, 0, 1.2, 0.235, false);
+  rig.add(eye);
+  rig.add(block(MAT.stoneFar, 0.04, 0.22, 0.04, 0.12, 1.46, 0));    // antenna
+  rig.add(block(MAT.ledDanger, 0.08, 0.08, 0.08, 0.12, 1.6, 0, false));
+  rig.add(block(MAT.stoneFar, 0.86, 0.86, 0.05, 0, 0.82, 0.3));     // the sign it holds up
+  rig.add(mesh(P.sign, P.captcha, 0, 0.82, 0.327, false));
+  for (const side of [-1, 1]) rig.add(block(MAT.stoneMid, 0.12, 0.12, 0.3, side * 0.4, 0.82, 0.15));   // arms
+  fall.add(rig);
+  root.add(fall);
+  const walk = walker(root, rig, 0.05, 0.05);
+  let down = false;
+  root.userData.setDown = (v) =&#62; {
+    down = !!v;
+    eye.material = down ? MAT.stoneFar : MAT.danger;
+  };
+  animate(root, (dt) =&#62; {
+    walk(dt);
+    fall.rotation.x = ease(fall.rotation.x, down ? -Math.PI / 2 : 0, dt, 8);      // tips onto its back
+  });
+  return root;
+}
+
+function blockIdsEye() {
+  const P = fallbackParts();
+  const root = new THREE.Group();
+  root.name = &#39;idsEye&#39;;
+  const float = new THREE.Group();
+  float.position.y = 2.4;
+  const head = new THREE.Group();
+  head.rotation.x = 0.35;                                           // looks down toward +z
+  const ball = mesh(MAZE_GEO.ball, P.eyeWhite);
+  ball.scale.setScalar(0.45);
+  head.add(ball);
+  const irisMat = glow(PALETTE.lantern);
+  head.add(mesh(P.iris, irisMat, 0, 0, 0.452, false));
+  head.add(mesh(P.pupil, MAZE_MAT.pupil, 0, 0, 0.456, false));
+  const top = mesh(P.eyeLid, MAZE_MAT.redMetal);
+  const bottom = mesh(P.eyeLid, MAZE_MAT.redMetal);
+  bottom.rotation.x = Math.PI;
+  head.add(top, bottom);
+  for (let i = -2; i &#60;= 2; i++) {                                   // lashes
+    const l = block(MAT.stoneFar, 0.04, 0.2, 0.04, i * 0.12, 0.52, 0.1);
+    l.rotation.z = -i * 0.25;
+    head.add(l);
+  }
+  float.add(head);
+  root.add(float);
+  root.userData.head = head;
+  root.userData.setAlert = (t) =&#62; irisMat.color.set(PALETTE.lantern).lerp(C_DANGER, clamp01(t));
+  const phase = rand() * 6;
+  animate(root, (dt, t) =&#62; { float.position.y = 2.4 + Math.round(Math.sin(t * 1.5 + phase) * 3) / 30; });
+  return root;
+}
+
+function blockAntivirusBug() {
+  const P = fallbackParts();
+  const root = new THREE.Group();
+  root.name = &#39;antivirusMan&#39;;
+  const rig = new THREE.Group();
+  const body = mesh(MAZE_GEO.ball, P.bugBody, 0, 0.18, 0);
+  body.scale.set(0.22, 0.13, 0.29);
+  rig.add(body);
+  const headBall = mesh(MAZE_GEO.ball, MAT.stoneFar, 0, 0.17, 0.3);
+  headBall.scale.setScalar(0.1);
+  rig.add(headBall);
+  for (const side of [-1, 1]) rig.add(block(MAT.lantern, 0.04, 0.04, 0.03, side * 0.05, 0.2, 0.39, false));   // eyes
+  const legs = [];
+  for (const side of [-1, 1]) for (let i = 0; i &#60; 3; i++) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.15, 0.13, -0.12 + i * 0.12);
+    pivot.add(block(MAT.stoneFar, 0.22, 0.03, 0.03, side * 0.11, -0.05, 0));
+    pivot.rotation.z = side * 0.4;
+    legs.push(pivot);
+    rig.add(pivot);
+  }
+  const sparks = [block(MAT.ledInfo, 0.05, 0.05, 0.05, 0.12, 0.38, 0, false), block(MAT.ledInfo, 0.05, 0.05, 0.05, -0.1, 0.42, 0.1, false)];
+  sparks.forEach((s) =&#62; { s.visible = false; rig.add(s); });
+  root.add(rig);
+  rig.scale.setScalar(1.4);                                         // about 0.85 long, so a swarm reads in the dark
+  let stunned = false, phase = 0, primed = false;
+  const last = new THREE.Vector3();
+  root.userData.setStunned = (v) =&#62; { stunned = !!v; };
+  animate(root, (dt, t) =&#62; {
+    let speed = 0;
+    if (primed &#38;&#38; dt &#62; 0) speed = Math.min(8, Math.hypot(root.position.x - last.x, root.position.z - last.z) / dt);
+    last.copy(root.position); primed = true;
+    phase += speed * dt * 4;
+    legs.forEach((l, i) =&#62; { l.rotation.y = speed &#62; 0.3 &#38;&#38; !stunned ? Math.sin(phase * Math.PI + i * 2) * 0.5 : 0; });
+    rig.rotation.z = ease(rig.rotation.z, stunned ? Math.PI : 0, dt, 12);           // stunned: flipped on its back
+    rig.position.y = ease(rig.position.y, stunned ? 0.5 : 0, dt, 12);
+    const blink = Math.floor(t * 8) % 2 === 0;
+    sparks[0].visible = stunned &#38;&#38; blink;
+    sparks[1].visible = stunned &#38;&#38; !blink;
+  });
+  return root;
+}
+
+function blockTurret() {
+  const P = fallbackParts();
+  const root = new THREE.Group();
+  root.name = &#39;turret&#39;;
+  for (let i = 0; i &#60; 3; i++) {                                     // tripod
+    const a = (i / 3) * Math.PI * 2 + Math.PI;
+    const leg = block(MAT.stoneFar, 0.06, 1.15, 0.06, Math.sin(a) * 0.3, 0.55, Math.cos(a) * 0.3);
+    leg.rotation.set(Math.cos(a) * 0.3, 0, -Math.sin(a) * 0.3);
+    root.add(leg);
+  }
+  const head = new THREE.Group();
+  head.position.y = 1.2;
+  head.add(block(MAZE_MAT.redMetal, 0.5, 0.45, 0.5, 0, 0, 0));
+  head.add(block(MAT.stoneFar, 0.54, 0.06, 0.54, 0, 0.25, 0));
+  const lensMat = glow(0xffffff, { map: P.cross });
+  head.add(mesh(P.lens, lensMat, -0.08, 0.04, 0.252, false));
+  head.add(mesh(P.barrel, MAT.stoneFar, 0.12, -0.08, 0.45));
+  const laserMat = glow(PALETTE.danger, { transparent: true, opacity: 0, depthWrite: false, fog: false });
+  const laser = block(laserMat, 0.025, 0.025, 1, 0.12, -0.08, 0.7, false);
+  laser.visible = false;
+  head.add(laser);
+  const flash = block(MAZE_MAT.white, 0.2, 0.2, 0.2, 0.12, -0.08, 0.75, false);
+  flash.visible = false;
+  head.add(flash);
+  root.add(head);
+  root.userData.head = head;
+  let charge = 0, flashT = 0;
+  root.userData.setLaser = (length) =&#62; {
+    laser.visible = length &#62; 0;
+    if (length &#62; 0) { laser.scale.z = length; laser.position.z = 0.7 + length / 2; }
+  };
+  root.userData.setCharge = (t) =&#62; { charge = clamp01(t); };
+  root.userData.fire = () =&#62; { flashT = 0.12; };
+  animate(root, (dt, t) =&#62; {
+    const rate = 2 + charge * 12;
+    laserMat.opacity = charge &#62;= 1 ? 1 : (Math.floor(t * rate) % 2 ? 0.25 : 0.4 + charge * 0.6);
+    lensMat.color.set(0xffffff).lerp(C_DANGER, charge * 0.6);
+    flashT -= dt;
+    flash.visible = flashT &#62; 0;
+  });
+  return root;
+}
+&#39;@ | Add-Content js/art.js -Encoding utf8
+node --check js/art.js; &#34;ok&#34;; Get-ChildItem test | Select-Object Name</code></li><li><code>Select-String -Path js/art.js -Pattern &#34;^  pupil:|^  redMetal:|^  white:|^  ball:&#34; | % { &#34;$($_.LineNumber): $($_.Line)&#34; }; foreach ($f in &#39;building&#39;,&#39;floors&#39;,&#39;puzzle&#39;) { node &#34;test/$f.test.mjs&#34; 2&#62;&#38;1 | Select-Object -Last 2 }</code></li><li><code>$t = &#34;~\AppData\Local\Temp\opencode&#34;; $nm = &#34;$t\nomodels&#34;
+if (Test-Path $nm) { Remove-Item $nm -Recurse -Force }
+New-Item -ItemType Directory $nm | Out-Null
+Copy-Item index.html, style.css $nm; Copy-Item js &#34;$nm\js&#34; -Recurse
+New-Item -ItemType Directory &#34;$nm\models&#34; | Out-Null
+Copy-Item models\hamster.glb &#34;$nm\models\&#34;   # keep one, break the others
+Set-Content &#34;$nm\models\gunner.glb&#34; &#34;not a model&#34;   # a broken file
+$a = Start-Process python -ArgumentList &#34;-m&#34;,&#34;http.server&#34;,&#34;8777&#34;,&#34;--bind&#34;,&#34;127.0.0.1&#34; -WorkingDirectory (Get-Location) -PassThru -WindowStyle Hidden
+$b = Start-Process python -ArgumentList &#34;-m&#34;,&#34;http.server&#34;,&#34;8779&#34;,&#34;--bind&#34;,&#34;127.0.0.1&#34; -WorkingDirectory $nm -PassThru -WindowStyle Hidden
+Start-Sleep 1
+$s = Get-Content &#34;$t\artshot.mjs&#34; -Raw
+$s = $s -replace &#34;--user-data-dir=~/AppData/Local/Temp/opencode/chrome-art&#34;, &#34;--user-data-dir=~/AppData/Local/Temp/opencode/chrome-art2&#39; , &#39;--disk-cache-size=1&#34;
+$s = $s -replace &#34;http://127.0.0.1:8777/index.html&#34;, &#34;&#39; + (process.env.URL) + &#39;&#34;
+$s = $s -replace &#34;url: &#39;&#39; \+ \(process.env.URL\) \+ &#39;&#39;&#34;, &#34;url: process.env.URL&#34;
+$s | Set-Content &#34;$t\artshot2.mjs&#34;
+Select-String -Path &#34;$t\artshot2.mjs&#34; -Pattern &#34;navigate|user-data&#34; | % { $_.Line }
+&#39;[[&#34;ok-start&#34;,-10,22]]&#39; | Set-Content &#34;$t\spots1.json&#34;
+$env:URL = &#34;http://127.0.0.1:8777/index.html&#34;; node &#34;$t\artshot2.mjs&#34; 0.5 &#34;$t\spots1.json&#34;
+Copy-Item &#34;$t\artshots\ok-start.png&#34; &#34;$t\artshots\with-models.png&#34; -Force
+$env:URL = &#34;http://127.0.0.1:8779/index.html&#34;; node &#34;$t\artshot2.mjs&#34; 0.5 &#34;$t\spots1.json&#34;
+Stop-Process -Id $a.Id, $b.Id</code></li><li><code>$t = &#34;~\AppData\Local\Temp\opencode&#34;; $nm = &#34;$t\nomodels&#34;
+Remove-Item &#34;$nm\models\*&#34; -Force
+$b = Start-Process python -ArgumentList &#34;-m&#34;,&#34;http.server&#34;,&#34;8779&#34;,&#34;--bind&#34;,&#34;127.0.0.1&#34; -WorkingDirectory $nm -PassThru -WindowStyle Hidden
+Start-Sleep 1
+$s = Get-Content &#34;$t\artshot2.mjs&#34; -Raw
+$s = $s -replace &#34;const spots = &#34;, &#34;console.log(&#39;pieces&#39;, await evalJS(``import(&#39;/js/art.js&#39;).then(A =&#62; { const s = new A.createRoundFloor(5); const o = [A.createPlayer(), A.createCaptchaBot(), A.createIdsEye(), A.createAntivirusMan(), A.createTurret()]; o.forEach(x =&#62; s.add(x)); o[1].userData.setDown(true); o[2].userData.setAlert(1); o[3].userData.setStunned(true); o[4].userData.setLaser(3); o[4].userData.setCharge(0.5); o[4].userData.fire(); const sc = new (s.constructor)(); return o.map(x =&#62; x.name + &#39;:&#39; + x.children.length).join(&#39; &#39;); })``)); const spots = &#34;
+$s | Set-Content &#34;$t\artshot3.mjs&#34;
+$env:URL = &#34;http://127.0.0.1:8779/index.html&#34;; node &#34;$t\artshot3.mjs&#34; 0.5 &#34;$t\spots1.json&#34;
+Stop-Process -Id $b.Id</code></li><li><code>node --check js/art.js; foreach ($f in &#39;building&#39;,&#39;floors&#39;,&#39;puzzle&#39;) { node &#34;test/$f.test.mjs&#34; 2&#62;&#38;1 | Select-Object -Last 1 }; Remove-Item &#34;~\AppData\Local\Temp\opencode\nomodels&#34; -Recurse -Force; git status --short</code></li></ul></article>
 </section>
 <section id="coder"><h2>Coder</h2>
 <article><h3>2026-12-16 01:53 UTC</h3><p class="ai">Model and tokens were not recorded for this turn</p><div class="text">I&#39;m Coder, and I build the game loop, movement, camera, collisions, enemies, score, sound and menus in index.html, style.css and the js files.
@@ -1942,6 +2190,29 @@ LEVEL.stageStarts.forEach((p, si) =&#62; {
 console.log(&#39;scan done&#39;);
 &#39;@
 Set-Content ~\AppData\Local\Temp\opencode\ss.mjs $code; node ~\AppData\Local\Temp\opencode\ss.mjs; Select-String -Path js/main.js -Pattern &#34;const filling&#34; -Context 0,2 | ForEach-Object { $_.Context.PostContext }</code></li></ul></article>
+<article><h3>2026-12-16 16:44 UTC</h3><p class="ai">Claude Opus 5.5, effort high, 6 model calls, 1,862,295 tokens in, 4,976 out, about $1.9853</p><div class="text">@Lead, I checked the 5 new models and the code changes. I didn&#39;t play the game, so nobody has seen the models on screen yet.
+
+- **Files and paths:** all 5 files are in `models/` and load from the right place. Each holds one small model with its own picture built in, under 6,000 corners each, and needs no extra loader. Together they&#39;re about 680 KB.
+- **Size and scale:** every model stands on the floor at about 1 unit high, and the code scales it to the listed sizes. The robot lizard is 2.2 units long but collides like a 0.8-wide body, so its nose and tail may poke into walls when it turns. That&#39;s only a looks issue.
+- **Tests:** all 3 pass, and every file passes the syntax check.
+
+One real problem: all 5 models must finish loading before anything else runs. If even one fails to load, the whole game stops, including the building, because the player is now the hamster. You&#39;d get a readable error message, not a black screen. @Artist, please catch each failed load and fall back to the old block shapes.
+
+Before pushing, two things for the user:
+- Our rules allow downloaded models only if the user asks. Did you add them, and do you want them in?
+- Models made on Tripo&#39;s free plan may need a credit line, so please check Tripo&#39;s licence terms.</div><p>Commands run</p><ul><li><code>git status --short; Get-ChildItem -Recurse models | Select-Object FullName, Length; git diff --stat; node test/building.test.mjs | Select-Object -Last 1; node test/floors.test.mjs | Select-Object -Last 1; node test/puzzle.test.mjs; node --check js/art.js; node --check js/netrunner.js; node --check js/floors.js</code></li><li><code>git diff -- js/art.js js/floors.js js/netrunner.js test/floors.test.mjs STYLE.md</code></li><li><code>$code = @&#39;
+import fs from &#39;fs&#39;;
+for (const f of [&#39;hamster&#39;,&#39;captcha-lizard&#39;,&#39;gunner&#39;,&#39;antivirus-man&#39;,&#39;ids-man&#39;]) {
+  const b = fs.readFileSync(`./models/${f}.glb`);
+  const len = b.readUInt32LE(12); const j = JSON.parse(b.slice(20, 20 + len).toString());
+  const meshes = j.meshes.map(m =&#62; m.primitives.map(p =&#62; { const a = j.accessors[p.attributes.POSITION]; return { verts: a.count, min: a.min.map(v=&#62;+v.toFixed(3)), max: a.max.map(v=&#62;+v.toFixed(3)), mat: p.material, idx: p.indices!=null ? j.accessors[p.indices].count/3 : null }; }));
+  const nodes = j.nodes.map(n =&#62; ({ mesh: n.mesh, t: n.translation, r: n.rotation, s: n.scale, m: n.matrix ? &#39;matrix&#39; : undefined }));
+  const imgs = (j.images||[]).map(i =&#62; ({ mime: i.mimeType, bytes: i.bufferView!=null ? j.bufferViews[i.bufferView].byteLength : i.uri }));
+  const mats = (j.materials||[]).map(m =&#62; ({ tex: m.pbrMetallicRoughness?.baseColorTexture?.index, ext: Object.keys(m.extensions||{}) }));
+  console.log(f, JSON.stringify({ meshes, nodes, imgs, mats, ext: j.extensionsUsed, req: j.extensionsRequired, gen: j.asset.generator }));
+}
+&#39;@
+Set-Content ~\AppData\Local\Temp\opencode\glb.mjs $code; node ~\AppData\Local\Temp\opencode\glb.mjs</code></li><li><code>Select-String -Path js/*.js -Pattern &#34;userData\.head|createAntivirusBug|MAZE_TEX\.(captcha|cross)|MAZE_MAT\.(captcha|eyeWhite|bugBody|pupil)|MAZE_GEO\.(eyeLid|iris|pupil|barrel)|HAMSTER|import\.meta&#34; | ForEach-Object { &#34;$($_.Filename):$($_.LineNumber): $($_.Line.Trim())&#34; }; Select-String -Path index.html -Pattern &#34;GLTF|models|loading&#34; ; git check-ignore models; Get-Content .gitignore -ErrorAction SilentlyContinue</code></li><li><code>Select-String -Path js/art.js -Pattern &#34;pupil|white:&#34; | ForEach-Object { &#34;$($_.LineNumber): $($_.Line.Trim())&#34; }</code></li></ul></article>
 </section>
 <section id="github"><h2>Github</h2>
 <article><h3>2026-12-16 03:02 UTC</h3><p class="ai">Model and tokens were not recorded for this turn</p><div class="text">Hi! I&#39;m Github, the team member who saves the team&#39;s work to GitHub.
@@ -2028,6 +2299,25 @@ New saves will go to `leak-v2`.</div><p>Commands run</p><ul><li><code>git status
 - The chat app still uses `messages` through the `opencode-space-game-messages` folder, so deleting it may break the app.
 
 Repo: https://github.com/zaid-y/opencode-space-game</div><p>Commands run</p><ul><li><code>git status; git remote -v; git fetch origin 2&#62;$null; git --no-pager diff --stat 2bed43a origin/main; echo ---; git merge-base --is-ancestor origin/main leak-v2; echo &#34;ancestor exit: $LASTEXITCODE&#34;; git worktree list</code></li><li><code>git add ai-log.html; git commit -m &#34;AI log: record the leak-v2 save&#34; 2&#62;&#38;1 | Select-Object -Last 2; git merge --no-edit -m &#34;Merge main into leak-v2 so main can take this version without a force push&#34; origin/main 2&#62;&#38;1 | Out-String; git --no-pager diff --stat HEAD~1 HEAD; git --no-pager diff --stat leak-v2 origin/leak-v2</code></li><li><code>git --no-pager diff --stat HEAD~1 HEAD; echo &#34;tree check done&#34;; git --no-pager log --oneline -4 --graph; git push origin leak-v2:main 2&#62;&#38;1 | Out-String</code></li><li><code>git status --short; git switch main 2&#62;&#38;1 | Out-String; git merge --ff-only origin/main 2&#62;&#38;1 | Out-String; git fetch origin 2&#62;$null; git status; git --no-pager diff --stat origin/main origin/leak-v2 -- . &#39;:!ai-log.html&#39;; git ls-remote --heads origin 2&#62;&#38;1 | Out-String</code></li></ul></article>
+<article><h3>2026-12-16 15:15 UTC</h3><p class="ai">Claude Opus 5.5, effort medium, 5 model calls, 427,539 tokens in, 935 out, about $0.5215</p><div class="text">@Lead, the 6-stage version is saved to `main` on GitHub. Git status shows our copy matches GitHub&#39;s exactly.
+
+- **Commit message:** &#34;6 stages: six building rooms leading to six round maze floors, new maze art, stage checkpoints and fairness fixes&#34;
+- **What went in:** 9 files. That&#39;s 3 new ones (`js/floors.js` and 2 test files), plus `index.html`, `js/art.js`, `js/level.js`, `js/main.js`, `js/netrunner.js` and `ai-log.html`. I checked them first and found no keys or passwords.
+- **Repo link:** https://github.com/zaid-y/opencode-space-game
+
+This was a normal save on top of the history, with no force push. The other branches are as they were.</div><p>Commands run</p><ul><li><code>git status; git remote -v; git status --porcelain --untracked-files=all</code></li><li><code>git fetch origin 2&#62;$null; git status -sb | Select-Object -First 1; git add ai-log.html index.html js/art.js js/level.js js/main.js js/netrunner.js js/floors.js test/building.test.mjs test/floors.test.mjs; git commit -m &#34;6 stages: six building rooms leading to six round maze floors, new maze art, stage checkpoints and fairness fixes&#34; 2&#62;&#38;1 | Select-Object -Last 4; git push origin main 2&#62;&#38;1 | Out-String</code></li><li><code>git fetch origin 2&#62;$null; git status; git --no-pager log --oneline -1 origin/main</code></li></ul></article>
+<article><h3>2026-12-16 16:42 UTC</h3><p class="ai">Claude Opus 5.5, effort medium, 3 model calls, 266,475 tokens in, 909 out, about $0.5026</p><div class="text">@Lead, I only looked. Nothing was merged, pulled or pushed.
+
+**GitHub `main`:** no new saves since ours (&#34;6 stages…&#34;), so there&#39;s nothing to clash with.
+
+**Unsaved on this computer:** none of these changes came up in the chat:
+- **New `models/` folder:** 5 downloaded 3D models (hamster, captcha-lizard, gunner, ids-man, antivirus-man), about 100–240 KB each.
+- **`js/art.js`:** about 220 lines changed, probably to load those models.
+- **Small edits:** `js/floors.js`, `js/netrunner.js` and `test/floors.test.mjs`.
+- **`STYLE.md`:** a new note that the player is a hamster and 4 maze enemies use &#34;Tripo models&#34;.
+- **AI logs:** `ai-log.html` and `ai-log-notes.txt`.
+
+User, did you add these models? If so, should I save them to `main`? Nobody has tested them yet.</div><p>Commands run</p><ul><li><code>git status; git remote -v; git fetch origin 2&#62;&#38;1 | Out-String; git status -sb | Select-Object -First 1; git --no-pager log --format=&#34;%h %an %ad %s&#34; --date=iso 96e7dbd..origin/main; echo ---LOCALONLY; git --no-pager log --oneline origin/main..main; git status --porcelain --untracked-files=all</code></li><li><code>git --no-pager diff --stat -- STYLE.md js test; Get-ChildItem models | Select-Object Name, Length, LastWriteTime | Format-Table -AutoSize | Out-String; git --no-pager diff -- STYLE.md | Select-Object -First 40</code></li></ul></article>
 </section>
 <section id="other"><h2>Other AI help</h2><div class="text">Claude Code (Claude Opus 5.5, by Anthropic) also helped with this project, outside the game team:
 
@@ -2036,6 +2326,7 @@ Repo: https://github.com/zaid-y/opencode-space-game</div><p>Commands run</p><ul>
 - It typed the team test messages from 16 December 2026 that are listed under &#34;What the person asked for&#34; (the ones that start with &#34;Do not make a game yet&#34; or &#34;Please run the team test&#34;).
 - From 16 December 2026 it also leads the game team for the user, in the team chat named &#34;hi&#34;. From the first game brief on, it writes messages to the team there, based on the user&#39;s game idea. Those messages are listed under &#34;What the person asked for&#34;, but Claude Code typed them.
 - On 16 December 2026, at the user&#39;s request, it merged the main branch into the Leak branch, kept only the Leak game and removed the Netrunner game and the Box Platform world. It also did a short test of Leak in the browser.
+- On 16 December 2026 the user supplied a hamster model for the player and four enemy models, made with Tripo, an AI 3D model maker. Claude Code made small copies of them in Blender and put them in the game (the models folder).
 
 When this note was written, on 16 December 2026, no game code existed yet.</div></section>
 </html>

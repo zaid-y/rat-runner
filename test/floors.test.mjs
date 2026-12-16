@@ -13,6 +13,7 @@ for (const num of [6, 5, 4, 3, 2, 1]) {
   for (const [x, z, w] of F.screens || []) boxes.push([x - w / 2, x + w / 2, z - 0.35, z + 0.35]);
   if (F.power) boxes.push([F.power.x - 0.45, F.power.x + 0.45, F.power.z - 0.3, F.power.z + 0.3]);
   for (const t of F.turrets || []) boxes.push([t.x - 0.3, t.x + 0.3, t.z - 0.3, t.z + 0.3]);
+  for (const e of F.eyes || []) boxes.push([e.x - 0.3, e.x + 0.3, e.z - 0.3, e.z + 0.3]);
   const free = (x, z, r = R0) => Math.hypot(x, z) <= walk + R0 - r && !boxes.some(([x1, x2, z1, z2]) => x > x1 - r && x < x2 + r && z > z1 - r && z < z2 + r);
   // Flood fill from the start on a fine grid.
   const n = Math.ceil((2 * F.radius) / CELL), seen = new Uint8Array(n * n), id = (x, z) => Math.floor((z + F.radius) / CELL) * n + Math.floor((x + F.radius) / CELL);
