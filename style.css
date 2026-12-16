@@ -1,36 +1,494 @@
+/* Leak: the page around the 3D view, in the dark stone look from STYLE.md.
+   Flat shapes, square corners, a pixel font, and few bright colours:
+   lantern #d1b488 for important things, danger #823b32, info #697fa4. */
+
 html, body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #1c1f24;
-  font-family: system-ui, sans-serif;
-  color: #eee;
+  background: #090a0d;
+  font-family: 'Pixelify Sans', monospace;
+  color: #b9b3ab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 canvas {
   display: block;
   touch-action: none;
   cursor: grab;
+  image-rendering: pixelated;          /* big, hard-edged pixels */
+  image-rendering: crisp-edges;
+}
+
+@supports (image-rendering: pixelated) {
+  canvas { image-rendering: pixelated; }
 }
 
 canvas.dragging {
   cursor: grabbing;
 }
 
-#hint {
+.shadow-text, #prompt, #files, #sneak, #meter {
+  text-shadow: 1px 1px 0 #090a0d, -1px 0 0 #090a0d;
+}
+
+/* ---------- in-game display ---------- */
+
+#hud {
   position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Detection: a thin flat bar at the bottom centre. */
+#meter {
+  position: absolute;
   left: 50%;
-  bottom: 16px;
+  bottom: 14px;
+  transform: translateX(-50%);
+  width: min(320px, 70vw);
+  font-size: 13px;
+}
+
+#meter .label {
+  float: left;
+  color: #615d5a;
+  letter-spacing: 2px;
+}
+
+#status {
+  float: right;
+  font-weight: 400;
+}
+
+#meter .bar {
+  clear: both;
+  height: 6px;
+  background: #121317;
+  border: 1px solid #323134;
+}
+
+#meterFill {
+  height: 100%;
+  width: 0;
+  background: #d1b488;
+}
+
+#meterFill.high {
+  background: #823b32;
+}
+
+#status.seen, #status.hunt {
+  color: #c0584a;
+}
+
+#status.search {
+  color: #d1b488;
+}
+
+#files {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  color: #d1b488;
+  font-size: 16px;
+}
+
+#chat {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  width: min(380px, 42vw);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+#chat p {
+  margin: 0;
+  padding: 6px 9px;
+  background: rgba(9, 10, 13, 0.88);
+  border-left: 2px solid #697fa4;
+  animation: pop 0.2s steps(2);
+}
+
+#chat p.file {
+  border-left-color: #d1b488;
+}
+
+#chat p.old {
+  opacity: 0.5;
+}
+
+#chat b {
+  color: #697fa4;
+  margin-right: 6px;
+  font-weight: 700;
+}
+
+#chat p.file b {
+  color: #d1b488;
+}
+
+@keyframes pop {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+#sneak {
+  position: absolute;
+  left: 50%;
+  bottom: 74px;
+  transform: translateX(-50%);
+  font-size: 13px;
+  color: #697fa4;
+}
+
+#prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 46px;
   transform: translateX(-50%);
   width: max-content;
   max-width: 90vw;
   text-align: center;
-  padding: 6px 14px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.45);
+  font-size: 17px;
+  color: #d1b488;
+}
+
+#prompt:empty {
+  display: none;
+}
+
+#marks span {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  font-size: 26px;
+  font-weight: 700;
+  text-shadow: 2px 2px 0 #090a0d;
+}
+
+#marks .q {
+  color: #d1b488;
+}
+
+#marks .x {
+  color: #c0584a;
+}
+
+/* ---------- hacking puzzle: a dark, dull green screen ---------- */
+
+#hack {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 300px;
+  max-width: 90vw;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  background: rgba(10, 18, 13, 0.95);
+  border: 2px solid #2c4433;
+  color: #8ea58f;
+  text-align: center;
+  pointer-events: auto;
+}
+
+#hack .title {
+  color: #a9c0a4;
+  letter-spacing: 3px;
+  font-weight: 700;
+}
+
+#howto {
+  margin: 6px 0 10px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+#grid {
+  display: grid;
+  gap: 6px;
+  margin: 0 auto 8px;
+  max-width: 240px;
+}
+
+#grid .cell {
+  aspect-ratio: 1;
+  padding: 0;
+  font: inherit;
   font-size: 15px;
-  pointer-events: none;
-  user-select: none;
+  background: #13211a;
+  color: #8ea58f;
+  border: 2px solid #2c4433;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+#grid .cell.risky {
+  background: #1d1111;
+  color: #c0584a;
+  border-color: #823b32;
+}
+
+#grid .cell.ok {
+  background: #3d5e45;
+  color: #dfe6d6;
+  border-color: #5d7f62;
+  cursor: default;
+}
+
+#grid .cell.dead {
+  background: #07090a;
+  color: #2f3532;
+  border-color: #121317;
+  cursor: default;
+}
+
+#grid .cell.cursor {
+  outline: 2px solid #d1b488;
+  outline-offset: 1px;
+}
+
+#grid .cell.win {
+  background: #5d7f62;
+  color: #090a0d;
+}
+
+#hackInfo {
+  min-height: 2.6em;
+  font-size: 13px;
+  color: #a9c0a4;
+}
+
+#hackInfo.risky {
+  color: #c0584a;
+}
+
+#hack .row {
+  margin-top: 6px;
+}
+
+#hack .row button {
+  padding: 8px 10px;
+  font-size: 14px;
+  background: #13211a;
+  color: #a9c0a4;
+  border-color: #2c4433;
+}
+
+#btnReset.glow {
+  color: #d1b488;
+  border-color: #d1b488;
+  animation: blink 0.8s steps(2) infinite;
+}
+
+@keyframes blink {
+  50% { background: #2c2a1f; }
+}
+
+#hack .keys {
+  display: block;
+  margin-top: 8px;
+  font-size: 11px;
+  color: #56705b;
+}
+
+body.touch #hack .keys {
+  display: none;
+}
+
+#hack.wrong {
+  border-color: #823b32;
+}
+
+#hack.bad {
+  border-color: #c0584a;
+  background: rgba(40, 12, 12, 0.95);
+}
+
+/* ---------- touch controls ---------- */
+
+#touch {
+  display: none;
+}
+
+body.touch #touch {
+  display: block;
+}
+
+body.hacking #touch {
+  display: none;                       /* you cannot move while hacking, so the stick and E button hide */
+}
+
+#stick {
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  background: rgba(18, 19, 23, 0.6);
+  border: 2px solid #323134;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+#knob {
+  position: absolute;
+  left: 40px;
+  top: 40px;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: #4c4a4c;
+  border: 2px solid #d1b488;
+  box-sizing: border-box;
+}
+
+#btnE {
+  position: absolute;
+  right: 28px;
+  bottom: 36px;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  font-size: 30px;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touchonly {
+  display: none;
+}
+
+body.touch .touchonly {
+  display: block;
+}
+
+/* Touch: keep the detection bar and text above the stick and the E button. */
+body.touch #meter { bottom: 172px; }
+body.touch #prompt { bottom: 204px; }
+body.touch #sneak { bottom: 232px; }
+
+/* ---------- screens ---------- */
+
+.screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(9, 10, 13, 0.72);
+  z-index: 5;
+}
+
+.card {
+  position: relative;
+  max-width: 620px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 22px 26px;
+  background: #0e0f13;
+  border: 2px solid #323134;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.card h1 {
+  margin: 0 0 8px;
+  font-size: 52px;
+  letter-spacing: 10px;
+  color: #d1b488;
+}
+
+.card h1.red {
+  color: #823b32;
+}
+
+.card h2 {
+  margin: 0 0 8px;
+  color: #d1b488;
+}
+
+.story {
+  color: #8f8a84;
+}
+
+.goal b {
+  color: #d1b488;
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 16px;
+  margin: 12px 0;
+  text-align: left;
+  font-size: 14px;
+}
+
+.controls b {
+  color: #697fa4;
+}
+
+.controls .touchonly {
+  grid-column: 1 / -1;
+}
+
+.tips {
+  font-size: 13px;
+  color: #615d5a;
+}
+
+.question {
+  color: #d1b488;
+}
+
+.row {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+button {
+  font: inherit;
+  color: #d1b488;
+  background: #1a1b20;
+  border: 2px solid #4c4a4c;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #26262b;
+}
+
+button.big {
+  padding: 10px 26px;
+  font-size: 18px;
+  margin-top: 8px;
+}
+
+button.alt {
+  color: #697fa4;
+}
+
+.ailog {
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  font-size: 12px;
+  color: #4c4a4c;
 }
 
 #error {
@@ -41,16 +499,42 @@ canvas.dragging {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: #1c1f24;
+  background: #090a0d;
+  color: #b9b3ab;
   text-align: center;
   z-index: 10;
 }
 
-#error[hidden] {
-  display: none;
+#error h1 {
+  color: #823b32;
 }
 
 #error p {
   max-width: 520px;
   line-height: 1.5;
+}
+
+/* ---------- smaller screens ---------- */
+
+/* Narrow windows: the puzzle sits at the bottom centre instead of the right side. */
+@media (max-width: 760px) {
+  #hack {
+    right: auto;
+    left: 50%;
+    top: auto;
+    bottom: 12px;
+    transform: translateX(-50%);
+  }
+}
+
+@media (max-width: 640px) {
+  .controls { grid-template-columns: 1fr; }
+  #files { font-size: 13px; }
+  #chat { width: calc(100vw - 110px); font-size: 12px; }
+}
+
+/* Upright phones: the puzzle uses 90% of the screen width. */
+@media (orientation: portrait) and (max-width: 700px) {
+  #hack { width: 90vw; padding: 10px; }
+  #grid { max-width: 280px; }
 }

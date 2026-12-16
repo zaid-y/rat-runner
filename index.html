@@ -3,7 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Box Platform</title>
+  <title>Leak</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;700&display=swap">
   <link rel="stylesheet" href="style.css">
   <script>
     // Shows a readable message if Three.js, WebGL or the game code fails, instead of a black screen.
@@ -18,15 +22,98 @@
       if (!window.gameStarted) window.showError('The game code failed to load: ' + (e.message || 'unknown error'));
     });
     setTimeout(function () {
-      if (!window.gameStarted && !window.errorShown) window.showError('Three.js did not load. Check your internet connection and reload the page.');
+      if (!window.gameStarted && !window.errorShown) {
+        window.showError('Three.js is taking a long time to load. Check your internet connection. This message goes away if the game finishes loading.');
+        window.loadTimeoutShown = true;
+      }
     }, 12000);
   </script>
   <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
 </head>
 <body>
-  <div id="hint">WASD or arrow keys to move · hold a mouse button and drag to turn the camera · scroll wheel to zoom · on touch: drag one finger to turn, pinch to zoom</div>
+  <!-- In-game display -->
+  <div id="hud" hidden>
+    <div id="meter">
+      <span class="label">DETECTION</span>
+      <b id="status">Hidden</b>
+      <div class="bar"><div id="meterFill"></div></div>
+    </div>
+    <div id="files">Files 0 / 3</div>
+    <div id="chat"></div>
+    <div id="sneak" hidden>Sneaking (silent)</div>
+    <div id="prompt"></div>
+    <div id="marks"></div>
+    <div id="hack" hidden>
+      <div class="title">TERMINAL <span id="hackNum">1</span></div>
+      <p id="howto"></p>
+      <div id="grid"></div>
+      <div id="hackInfo"></div>
+      <div class="row">
+        <button id="btnReset" type="button">Reset</button>
+        <button id="btnLeave" type="button" class="alt">Leave (Esc)</button>
+      </div>
+      <small class="keys">Arrow keys choose · Enter or Space tries · R resets · Esc leaves</small>
+    </div>
+    <div id="touch">
+      <div id="stick"><div id="knob"></div></div>
+      <button id="btnE">E</button>
+    </div>
+  </div>
+
+  <!-- Screens -->
+  <div id="start" class="screen">
+    <div class="card">
+      <h1>LEAK</h1>
+      <p class="story">You are an ordinary student. You overheard a secret: the university and the government plan to make
+        everyone rely on AI, so people think less and are easier to control. Break into their building, copy the proof
+        and send it to the whole country.</p>
+      <p class="goal"><b>Goal:</b> hack 3 terminals, then stand on the uplink ring and hold E until the upload is done. If the detection bar fills, you are caught and start again.</p>
+      <div class="controls">
+        <div><b>WASD / arrows</b> move</div>
+        <div><b>Shift</b> sneak (slow, silent)</div>
+        <div><b>E</b> hack a terminal / hold at the uplink</div>
+        <div><b>Hacking</b> click squares to link 3 in a row (arrows + Enter also work)</div>
+        <div><b>Mouse drag</b> turn the camera</div>
+        <div><b>Scroll wheel</b> zoom</div>
+        <div class="touchonly"><b>Touch</b> left stick moves (light push = sneak), E button acts, tap squares to hack, drag to turn, pinch to zoom</div>
+      </div>
+      <p class="tips">Guards see 8 m ahead and hear footsteps within 4 m. Cameras sweep slowly. Walls and crates block their view.</p>
+      <button id="btnStart" class="big">Start</button>
+      <a class="ailog" href="ai-log.html" target="_blank" rel="noopener">AI log</a>
+    </div>
+  </div>
+
+  <div id="caught" class="screen" hidden>
+    <div class="card">
+      <h1 class="red">CAUGHT</h1>
+      <p id="caughtText">Security has you. The files stay hidden.</p>
+      <button id="btnRetry" class="big">Try again</button>
+    </div>
+  </div>
+
+  <div id="choice" class="screen" hidden>
+    <div class="card">
+      <h2>Uplink connected</h2>
+      <p>The files are ready to go public. Ghost writes: <i>"Send them. You've come this far."</i></p>
+      <p>But Ghost is their AI. Is leaking really the right thing to do?</p>
+      <div class="row">
+        <button id="btnLeak" class="big">Leak the files (1)</button>
+        <button id="btnDelete" class="big alt">Delete everything (2)</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ending" class="screen" hidden>
+    <div class="card">
+      <h2 id="endTitle"></h2>
+      <p id="endText"></p>
+      <p class="question" id="endQuestion"></p>
+      <button id="btnAgain" class="big">Play again</button>
+    </div>
+  </div>
+
   <div id="error" hidden>
-    <h1>Box Platform could not start</h1>
+    <h1>Leak could not start</h1>
     <p></p>
   </div>
   <script type="module" src="js/main.js" onerror="showError('Three.js or the game code could not be downloaded. Check your internet connection and reload.')"></script>
