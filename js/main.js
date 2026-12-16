@@ -214,9 +214,10 @@ function start() {
     if (e.pointerType === 'touch') useTouch();
     if (e.pointerType === 'mouse' && (drag || (e.button !== 0 && e.button !== 2))) return;
     e.preventDefault();
+    if (pointerLocked()) return;                                   // already looking around: nothing to drag
     if (G.inNet && G.mode === 'play' && !G.hack && e.pointerType === 'mouse') lockPointer();   // click to look around
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
-    canvas.setPointerCapture(e.pointerId);
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* the mouse is about to be locked: no capture needed */ }
     canvas.classList.add('dragging');
     if (pointers.size === 2 && !G.inNet) { drag = null; pinch = { gap: gap(), zoom: view.zoomGoal }; }
     else if (pointers.size === 1) drag = { id: e.pointerId, sens: SENS[e.pointerType] || S.mouseSensitivity, type: e.pointerType };
@@ -291,20 +292,20 @@ function start() {
   const MOVE_CURSOR = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
   window.addEventListener('keydown', (e) => {
     unlockAudio();
-    const onControl = G.mode === 'start' && e.target.closest && e.target.closest('button, input, a');   // the menu's own controls keep their keys
+    const onControl = (G.mode === 'start' || G.mode === 'pause') && e.target.closest && e.target.closest('button, input, a');   // the menu's own controls keep their keys
     if (!onControl && (GAME_KEYS.includes(e.code) || (G.hack && e.code === 'Enter'))) e.preventDefault();
     keys.add(e.code);
     if (e.repeat) return;
     const go = e.code === 'Enter' || e.code === 'Space';
-    if (G.mode === 'start') menuKey(e, go && !onControl);
+    if (G.mode === 'start' || G.mode === 'pause') menuKey(e, go && !onControl);
     else if (G.mode === 'caught' && (go || e.code === 'KeyR')) beginGame(true);
     else if (G.mode === 'end' && go) beginGame(false);
-    else if (G.mode === 'netpause' && go) resumeNet();
     else if (G.mode === 'choice') {
       if (e.code === 'Digit1' || e.code === 'Numpad1') chooseEnding('leak');
       if (e.code === 'Digit2' || e.code === 'Numpad2') chooseEnding('delete');
     } else if (G.mode === 'play') {
-      if (G.hack) {
+      if (e.code === 'KeyP' || (e.code === 'Escape' && !G.hack)) pauseGame();
+      else if (G.hack) {
         if (MOVE_CURSOR[e.code]) moveCursor(...MOVE_CURSOR[e.code]);
         else if (go) tryCell(G.hack.cursor);
         else if (e.code === 'KeyR') resetPuzzle();
@@ -312,7 +313,6 @@ function start() {
         else if (e.code === 'Escape' || e.code === 'KeyE') leaveHack();
       } else if (G.inNet) {
         if (e.code === 'KeyE') netInteract();
-        else if (e.code === 'Escape') pauseNet();
       } else if (e.code === 'KeyE') interact();
     }
   });
@@ -327,21 +327,24 @@ function start() {
 
   // ---------------------------------------------------------------- screens and chat
   const hud = $('hud'), hackEl = $('hack'), gridEl = $('grid'), chatEl = $('chat'), promptEl = $('prompt');
-  const SCREENS = ['menu', 'start', 'settings', 'caught', 'choice', 'ending', 'netpause'];
+  const SCREENS = ['menu', 'start', 'settings', 'caught', 'choice', 'ending', 'pause'];
   const showScreen = (id) => SCREENS.forEach((s) => { $(s).hidden = s !== id; });
   const onClick = (id, fn) => $(id).addEventListener('click', (e) => { e.currentTarget.blur(); unlockAudio(); fn(); });
   onClick('btnNew', () => beginGame(false));
   onClick('btnHow', () => showScreen('start'));
   onClick('btnSettings', () => showScreen('settings'));
-  onClick('btnHowBack', () => showScreen('menu'));
-  onClick('btnSetBack', () => showScreen('menu'));
+  const home = () => (G.mode === 'pause' ? 'pause' : 'menu');      // where How to play and Settings go back to
+  onClick('btnHowBack', () => showScreen(home()));
+  onClick('btnSetBack', () => showScreen(home()));
   onClick('btnStart', () => beginGame(false));
-  function menuKey(e, go) {                                        // arrows walk the menu, Esc goes back to it
-    if (e.code === 'Escape') { showScreen('menu'); return; }
-    if (go && $('settings').hidden) { beginGame(false); return; }
+  function menuKey(e, go) {                                        // title menu and pause menu: arrows walk it, Esc goes back
+    const paused = G.mode === 'pause', list = $(home());
+    if (paused && !list.hidden && (go || e.code === 'Escape' || e.code === 'KeyP')) { resumeGame(); return; }
+    if (e.code === 'Escape') { showScreen(home()); return; }
+    if (go && !paused && $('settings').hidden) { beginGame(false); return; }
     const step = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0;
-    if (!step || $('menu').hidden) return;
-    const items = [...$('menu').querySelectorAll('button')], at = items.indexOf(document.activeElement);
+    if (!step || list.hidden) return;
+    const items = [...list.querySelectorAll('button:not([hidden])')], at = items.indexOf(document.activeElement);
     items[at < 0 ? 0 : (at + step + items.length) % items.length].focus();
   }
 
@@ -687,25 +690,56 @@ function start() {
       },
     });
   }
-  function pauseNet() {
-    if (!G.inNet || G.mode !== 'play') return;
-    G.mode = 'netpause';
-    releaseMoveKeys();
-    showScreen('netpause');
+  // Pause works in the school, in the maze and during a puzzle. The .paused class lets the game show through behind
+  // Settings and How to play.
+  let pausedAt = 0, quitAsked = false;
+  function askQuit(asked) {                                        // leaving loses the run, so it takes a second click
+    quitAsked = asked;
+    $('btnQuit').textContent = asked ? 'Lose this run? Click again' : 'Main menu';
+    $('btnQuit').classList.toggle('sure', asked);
   }
-  function resumeNet() {
-    if (G.mode !== 'netpause') return;
-    G.mode = 'play';
-    showScreen(null);
-    if (!G.hack) lockPointer();                                    // a puzzle needs the mouse pointer, so stay unlocked
+  function pauseGame() {
+    if (G.mode !== 'play') return;
+    G.mode = 'pause';
+    pausedAt = performance.now();
+    releaseAll();
+    unlockPointer();
+    askQuit(false);
+    $('pauseWhere').textContent = $('files').textContent;
+    $('btnJackOut').hidden = !G.inNet;
+    document.body.classList.add('paused');
+    showScreen('pause');
   }
-  onClick('btnResume', resumeNet);
-  onClick('btnJackOut', () => { if (G.mode !== 'netpause') return; G.mode = 'play'; showScreen(null); exitNet(false, 'quit'); });
-  $('btnPause').addEventListener('click', (e) => { e.currentTarget.blur(); pauseNet(); });
+  function unpause(mode, screen) {
+    G.mode = mode;
+    document.body.classList.remove('paused');
+    showScreen(screen);
+  }
+  function resumeGame() {
+    if (G.mode !== 'pause' || performance.now() - pausedAt < 250) return;   // the Esc that freed the mouse must not also resume
+    unpause('play', null);
+    if (G.inNet && !G.hack) lockPointer();                         // a puzzle needs the mouse pointer, so stay unlocked
+  }
+  onClick('btnResume', resumeGame);
+  onClick('btnPauseSettings', () => { askQuit(false); showScreen('settings'); });
+  onClick('btnPauseHow', () => { askQuit(false); showScreen('start'); });
+  onClick('btnJackOut', () => { if (G.mode !== 'pause' || !G.inNet) return; unpause('play', null); exitNet(false, 'quit'); });
+  $('btnQuit').addEventListener('click', () => {
+    if (G.mode !== 'pause') return;
+    if (!quitAsked) { askQuit(true); return; }
+    resetLevel();
+    hud.hidden = true;
+    unpause('start', 'menu');
+  });
+  $('btnPause').addEventListener('click', (e) => { e.currentTarget.blur(); pauseGame(); });
   document.addEventListener('pointerlockchange', () => {
-    if (pointerLocked()) return;
+    if (pointerLocked()) {
+      G.unlocking = false;
+      if (!G.inNet || G.mode !== 'play' || G.hack) unlockPointer();   // the browser was slow: by now a menu or puzzle needs the mouse
+      return;
+    }
     if (G.unlocking) { G.unlocking = false; return; }
-    if (G.inNet && G.mode === 'play' && !G.hack) pauseNet();    // Esc released the mouse: pause, as games usually do
+    if (G.inNet && G.mode === 'play' && !G.hack) pauseGame();    // Esc released the mouse: pause, as games usually do
   });
 
   function completeTerminal(t) {
@@ -1102,11 +1136,13 @@ function start() {
   $('btnNew').disabled = false;
   $('btnNew').textContent = 'New Game';
 
-  let last = performance.now();
+  let last = performance.now(), drawn = 0;
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(Math.max(0, (now - last) / 1000), S.maxStep);
     last = now;
     if (G.mode === 'start') return;                                   // the menu covers everything: nothing to draw
+    if (G.mode === 'pause' && now - drawn < 250) return;              // a still picture: 4 draws a second are enough
+    drawn = now;
     if (G.mode === 'play' && G.inNet) {
       updateNet(dt);
       if (G.inNet) updateNetHud();

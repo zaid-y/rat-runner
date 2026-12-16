@@ -96,7 +96,8 @@ canvas.dragging {
 #files {
   position: absolute;
   top: 12px;
-  right: 16px;
+  right: 100px;                          /* left of the Pause button */
+  text-align: right;
   color: #d1b488;
   font-size: 16px;
 }
@@ -321,20 +322,16 @@ body.touch #hack .keys {
   background: rgba(40, 12, 12, 0.95);
 }
 
-/* ---------- inside a terminal (Netrunner): same stone look, only a pause button is added ---------- */
-
 #btnPause {
-  display: none;
   position: absolute;
-  top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 8px;
+  right: 14px;
   padding: 4px 14px;
   font-size: 14px;
   pointer-events: auto;
 }
 
-body.net #btnPause { display: block; }
+body.touch #btnPause { padding: 9px 16px; }
 body.net canvas { cursor: crosshair; }
 
 #hack button.ai {
@@ -606,6 +603,52 @@ button.alt {
   #btnNew { font-size: 38px; }
 }
 
+/* ---------- pause menu: same look as the title menu, over the game ---------- */
+
+body.paused #hud { visibility: hidden; }
+body.paused .titleback { background: rgba(9, 10, 13, 0.82); }
+body.paused #btnStart { display: none; }
+#pause { background: rgba(9, 10, 13, 0.82); }
+
+.pausebox {
+  max-width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  text-align: center;
+}
+
+.pausebox h2 {
+  margin: 0;
+  font: 600 clamp(56px, 16vh, 110px) / 1 'Handjet', 'Pixelify Sans', monospace;
+  text-transform: uppercase;
+  color: #ffd792;
+}
+
+#pauseWhere {
+  margin: 4px 0 18px;
+  color: #8f8a84;
+}
+
+.pausebox nav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.pausebox button {
+  padding: 5px 14px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font-size: 22px;
+}
+
+.pausebox button[hidden] { display: none; }
+#btnResume { font-size: 32px; }
+.pausebox small { margin-left: 8px; font-size: 13px; color: #8f8a84; }
+.pausebox button:hover, .pausebox button:focus-visible { color: #ffd792; outline: none; }
+.pausebox button.sure { color: #c0584a; }
+
 #settings label {
   display: grid;
   grid-template-columns: 130px 180px 48px;
@@ -651,6 +694,12 @@ button.alt {
 
 /* ---------- smaller screens ---------- */
 
+/* The chat moves below the top line, so it never covers the goal or the Pause button. */
+@media (max-width: 1000px) {
+  #chat { top: 52px; }
+  #files { left: 14px; }
+}
+
 /* Narrow windows: the puzzle sits at the bottom centre instead of the right side. */
 @media (max-width: 760px) {
   #hack {
@@ -664,6 +713,8 @@ button.alt {
 
 @media (max-width: 640px) {
   .controls { grid-template-columns: 1fr; }
+  #settings label { grid-template-columns: 1fr 1fr 44px; }
+  #settings input[type=range] { width: 100%; min-width: 0; }
   #files { font-size: 13px; }
   #chat { width: calc(100vw - 110px); font-size: 12px; }
   #chat p.old { display: none; }           /* phones: only the 2 newest messages */
@@ -680,7 +731,7 @@ body.touch.hacking #meter { bottom: 14px; }
 
 /* Narrow windows: the puzzle fills the bottom, so the detection bar moves to the top while you hack. */
 @media (max-width: 760px) {
-  body.hacking #meter, body.touch.hacking #meter { bottom: auto; top: 40px; }
+  body.hacking #meter, body.touch.hacking #meter { bottom: auto; top: 52px; }
   body.hacking #chat { display: none; }
 }
 

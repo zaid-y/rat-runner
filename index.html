@@ -97,6 +97,7 @@
         <div><b>Shift</b> sneak (slow, silent)</div>
         <div><b>E</b> take things, use stairs, jack in</div>
         <div><b>Mouse drag</b> turn the camera · <b>wheel</b> zoom</div>
+        <div><b>Esc / P</b> pause, settings</div>
       </div>
       <p class="goal"><b>Inside a terminal</b> you dive into a round floor of the network, from floor 6 down to floor 1. Walk over its gears, crack the lock on the hole, then drop through.
         Losing there throws you out and detection jumps to 50%.</p>
@@ -125,14 +126,17 @@
     </div>
   </div>
 
-  <div id="netpause" class="screen" hidden>
-    <div class="card">
-      <h2>Inside the terminal</h2>
-      <p>The network is paused. Jacking out now counts as being thrown out: detection jumps to 50%.</p>
-      <div class="row">
-        <button id="btnResume" class="big">Resume (Enter)</button>
-        <button id="btnJackOut" class="big alt">Jack out</button>
-      </div>
+  <div id="pause" class="screen" hidden>
+    <div class="pausebox">
+      <h2>Paused</h2>
+      <p id="pauseWhere"></p>
+      <nav>
+        <button id="btnResume" type="button">Resume</button>
+        <button id="btnPauseSettings" type="button">Settings</button>
+        <button id="btnPauseHow" type="button">How to play</button>
+        <button id="btnJackOut" type="button">Jack out <small>detection jumps to 50%</small></button>
+        <button id="btnQuit" type="button">Main menu</button>
+      </nav>
     </div>
   </div>
 
