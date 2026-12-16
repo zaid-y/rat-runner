@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import {
   createRoundFloor, createWall, createScreen, createGear, createHole, createCaptchaBot, createIdsEye, createBelt,
-  createFirewall, createAntivirusMan, createPowerBox, createTurret, createCage, createMouseTrap, createWatchdog,
+  createFirewall, createFly, createPowerBox, createTurret, createCage, createMouseTrap, createWatchdog,
   createBowl, createVisionCone, PALETTE, LIGHT, CONE_RAYS,
 } from './art.js';
 import { rayLength } from './world.js';
@@ -225,7 +225,7 @@ export function createNetrunner() {
     let seed = 99;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     S.rnd = rnd;
-    S.bugs = (F.bugs || []).map(([x, z]) => ({ obj: place(createAntivirusMan(), x, z), x, z, hx: x, hz: z, a: 0, stun: 0, recoil: 0, wx: x, wz: z, wt: rnd() * 2 }));
+    S.bugs = (F.bugs || []).map(([x, z]) => ({ obj: place(createFly(), x, z), x, z, hx: x, hz: z, a: 0, stun: 0, recoil: 0, wx: x, wz: z, wt: rnd() * 2 }));
     S.power = null;
     if (F.power) {
       const p = F.power;
@@ -530,7 +530,7 @@ export function createNetrunner() {
         const left = gearsLeft();
         return `The hole is locked. Find ${left} more gear${left === 1 ? '' : 's'}.`;
       }
-      if (S.power && near(S.power)) return S.power.cd > 0 ? `The power box is recharging: ${Math.ceil(S.power.cd)} s` : `${tap} E to zap the antivirus men`;
+      if (S.power && near(S.power)) return S.power.cd > 0 ? `The power box is recharging: ${Math.ceil(S.power.cd)} s` : `${tap} E to zap the flies`;
       if (S.bowl && !S.bowl.used && near(S.bowl)) return S.dog.awake ? `${tap} E to put out the bowl` : 'A dog bowl. Save it for when the Watchdog wakes.';
       if (S.file && !S.file.taken && near(S.file, 2.4)) return 'Walk onto the file to take it';
       const caged = S.gears.find((g) => g.cage && g.cageBox);

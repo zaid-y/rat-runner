@@ -53,8 +53,8 @@
 //                              setAlert(0..1): his glowing eyes go gold -> red.
 //   createBelt(len, w = 2)     flat belt len long on z, arrows point and move toward +z. setSpeed(v) in m/s.
 //   createFirewall(len)        vents len long on x, flames 2 high. setOn(bool). setWarn(bool): a small sputter.
-//   createAntivirusMan()       red man with a grid skin, 1.5 tall, one of the swarm (S.bugs). setStunned(bool): falls on his
-//                              back with blue sparks.
+//   createFly()                robot fly, 1.2 x 0.76 x 1.2, one of the swarm (S.bugs). Six legs and beating wings.
+//                              setStunned(bool): flips onto its back with blue sparks.
 //   createPowerBox()           0.8 x 1.6 x 0.5 cabinet, bolt panel at the front. setCharge(0..1): 1 = ready, the bars
 //                              show the recharge. zap(radius): a blue ring sweeps out over 0.4 s.
 //   createTurret()             cowboy dog with two guns, 1.8 tall. The laser comes from his red eye. setLaser(metres, 0 = off),
@@ -69,6 +69,7 @@
 //
 // MODELS: the hamster and the 4 maze enemies load from models/*.glb. If one fails to load (or takes over 10 s), a
 // warning goes to the browser console and that piece uses its old block shape, with the same userData hooks.
+// Each model has a skeleton but no animations in the file: joint() turns a bone, and walker() gives the walking rhythm.
 
 import * as THREE from 'three';
 // The GLTF loader is imported inside loadModel, so a failed download only costs the models, not the game.
@@ -346,7 +347,8 @@ function inScene(o) {
 }
 
 // Returns a function that bobs (and for guards, sways) the inner rig while the root moves across the floor.
-function walker(root, rig, bob, sway) {
+// pose(angle, amount), if given, moves the legs: angle grows as it walks, amount goes 0..1 from standing to walking.
+function walker(root, rig, bob, sway, pose) {
   const last = new THREE.Vector3();
   let primed = false, phase = 0, amount = 0;
   return (dt) => {
@@ -359,6 +361,7 @@ function walker(root, rig, bob, sway) {
     const s = Math.sin(phase * Math.PI);
     rig.position.y = Math.abs(s) * bob * amount;
     rig.rotation.z = s * sway * amount;
+    if (pose) pose(phase * Math.PI, amount);
   };
 }
 
@@ -393,10 +396,12 @@ export function createPlayer() {
   const root = new THREE.Group();
   root.name = 'player';
   const rig = new THREE.Group();
+  let pose = null;
   // The player's own parts cast no shadow, because the lantern sits right above them.
   if (HAMSTER) {
     const size = 1.3, body = modelRig(HAMSTER, size);
-    body.children[0].castShadow = body.children[0].receiveShadow = false;
+    body.traverse((o) => { o.castShadow = o.receiveShadow = false; });
+    pose = stride(body, 'mixamorig', 0.6, 0.4);
     body.add(block(MAT.stoneFar, 0.05, 0.16, 0.05, -0.41, 0.22, 0.04, false, false));   // the lantern in his hand
     body.add(block(MAT.lantern, 0.12, 0.11, 0.12, -0.41, 0.2, 0.04, false, false));
     rig.add(body);
@@ -422,7 +427,7 @@ export function createPlayer() {
   root.userData.light = light;
 
   const base = light.intensity;
-  const walk = walker(root, rig, 0.06, 0);
+  const walk = walker(root, rig, 0.06, 0, pose);
   animate(root, (dt, t) => {
     walk(dt);
     // A small lantern flicker, so the light steps breathe a little.
@@ -1060,14 +1065,16 @@ export function createScreen(w = 2) {
 
 // ---------------------------------------------------------------- enemies and traps
 
-// The models in models/ were made with Tripo: one solid mesh each, no moving parts, so the code moves them whole.
+// The models in models/ were made with Tripo: one mesh each on a skeleton. The files hold no animations, so the code
+// turns the bones itself (joint, stride).
 // They load before the game starts. Each keeps its own colours, but gets big pixels and the stepped light.
 // Each model loads on its own. If one fails (missing file, no internet, broken file), it becomes null, a warning goes
 // to the browser console, and that piece uses its old block shape instead, so the game still starts.
-let GLTFLoaderClass;
+let GLTFLoaderClass, cloneSkeleton;
 const loadModel = async (file) => {
   try {
     if (!GLTFLoaderClass) GLTFLoaderClass = (await import('three/addons/loaders/GLTFLoader.js')).GLTFLoader;
+    if (!cloneSkeleton) cloneSkeleton = (await import('three/addons/utils/SkeletonUtils.js')).clone;
     const gltf = await Promise.race([
       new GLTFLoaderClass().loadAsync(new URL(`../models/${file}.glb`, import.meta.url).href),
       new Promise((_, fail) => setTimeout(() => fail(new Error('took longer than 10 s')), 10000)),
@@ -1080,21 +1087,54 @@ const loadModel = async (file) => {
       map.magFilter = map.minFilter = THREE.NearestFilter;
       map.generateMipmaps = false;
     }
-    return { geo: src.geometry, mat: flat(0xffffff, map || null, { side: THREE.DoubleSide }) };
+    src.material = flat(0xffffff, map || null, { side: THREE.DoubleSide });
+    src.castShadow = src.receiveShadow = true;
+    return { scene: gltf.scene };
   } catch (e) {
     console.warn(`Leak: model "${file}" did not load (${e && e.message ? e.message : e}). Using the block shape instead.`);
     return null;
   }
 };
-const [HAMSTER, LIZARD, GUNNER, ANTIVIRUS_MAN, IDS_MAN] = await Promise.all(
-  ['hamster', 'captcha-lizard', 'gunner', 'antivirus-man', 'ids-man'].map(loadModel));
+const [HAMSTER, LIZARD, GUNNER, FLY, IDS_MAN] = await Promise.all(
+  ['hamster', 'captcha-lizard', 'gunner', 'fly', 'ids-man'].map(loadModel));
 
 // A model in a group scaled to size. Add eyes and lights to it in the model's own units.
 function modelRig(model, size) {
   const rig = new THREE.Group();
   rig.scale.setScalar(size);
-  rig.add(mesh(model.geo, model.mat));
+  rig.add(cloneSkeleton(model.scene));                               // shares the shape and material, has its own bones
   return rig;
+}
+
+const AXIS_X = new THREE.Vector3(1, 0, 0), AXIS_Y = new THREE.Vector3(0, 1, 0), AXIS_Z = new THREE.Vector3(0, 0, 1);
+const turnQ = new THREE.Quaternion();
+// Returns turn(a, b): turns one bone from its rest pose by a around axis1 and b around axis2. The axes are the model's
+// own (x = its left, y = up, z = its front), whatever way the bone points. Call it before the rig joins a parent.
+function joint(rig, name, axis1, axis2 = null) {
+  const bone = rig.getObjectByName(name);
+  if (!bone) return () => {};
+  rig.updateWorldMatrix(true, true);
+  const back = bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert(), rest = bone.quaternion.clone();
+  const a1 = axis1.clone().applyQuaternion(back), a2 = axis2 && axis2.clone().applyQuaternion(back);
+  return (a, b = 0) => {
+    bone.quaternion.setFromAxisAngle(a1, a);
+    if (a2) bone.quaternion.premultiply(turnQ.setFromAxisAngle(a2, b));
+    bone.quaternion.multiply(rest);
+  };
+}
+// A two-legged walk for walker(): legs swing in turn, the knee bends as the leg comes forward. The left arm swings too;
+// the right one stays still, because the hamster holds the lantern in it.
+function stride(rig, prefix, leg, arm) {
+  const legs = ['Left', 'Right'].map((s) => [joint(rig, `${prefix}${s}UpLeg`, AXIS_X), joint(rig, `${prefix}${s}Leg`, AXIS_X)]);
+  const left = joint(rig, `${prefix}LeftArm`, AXIS_X);
+  return (a, amount) => {
+    legs.forEach(([thigh, knee], i) => {
+      const p = a + i * Math.PI;
+      thigh(-Math.cos(p) * leg * amount);
+      knee(Math.max(0, Math.sin(p - Math.PI)) * leg * amount);
+    });
+    left(Math.cos(a) * arm * amount);
+  };
 }
 
 export function createCaptchaBot() {
@@ -1108,7 +1148,16 @@ export function createCaptchaBot() {
   rig.add(body);
   fall.add(rig);
   root.add(fall);
-  const walk = walker(root, rig, 0.05, 0.05);
+  // On all fours: each front leg moves together with the back leg on the other side.
+  const legs = [['L_Thigh', 'L_Calf', 0], ['R_Thigh', 'R_Calf', 1], ['L_Upperarm', 'L_Forearm', 1], ['R_Upperarm', 'R_Forearm', 0]]
+    .map(([top, low, set]) => ({ set, top: joint(body, top, AXIS_X), low: joint(body, low, AXIS_X) }));
+  const walk = walker(root, rig, 0.05, 0.05, (a, amount) => {
+    for (const l of legs) {
+      const p = a + l.set * Math.PI;
+      l.top(-Math.cos(p) * 0.45 * amount);
+      l.low(Math.max(0, -Math.sin(p)) * 0.4 * amount);
+    }
+  });
   let down = false;
   root.userData.setDown = (v) => {
     down = !!v;
@@ -1131,33 +1180,44 @@ export function createIdsEye() {
   for (const side of [-1, 1]) rig.add(block(eyeMat, 0.024, 0.014, 0.012, side * 0.029, 0.913, 0.073, false));
   root.add(rig);
   root.userData.setAlert = (t) => eyeMat.color.set(PALETTE.lantern).lerp(C_DANGER, clamp01(t));
+  const arms = ['Left', 'Right'].map((s) => joint(rig, `mixamorig${s}Arm`, AXIS_X));
+  animate(root, (dt, t) => arms.forEach((arm, i) => arm(Math.sin(t * 1.4 + i * 0.6) * 0.07)));   // slow, calm arms
   return root;
 }
 
-export function createAntivirusMan() {
-  if (!ANTIVIRUS_MAN) return blockAntivirusBug();
+export function createFly() {
+  if (!FLY) return blockAntivirusBug();
   const root = new THREE.Group();
-  root.name = 'antivirusMan';
-  const rig = new THREE.Group(), size = 1.5;
-  const body = modelRig(ANTIVIRUS_MAN, size);
-  const eyes = [-1, 1].map((side) => block(MAT.lantern, 0.022, 0.01, 0.012, side * 0.024, 0.918, 0.066, false));
-  body.add(...eyes);
+  root.name = 'fly';
+  const rig = new THREE.Group(), size = 1.2;
+  const body = modelRig(FLY, size);
   rig.add(body);
   const fall = new THREE.Group();
   fall.add(rig);
   root.add(fall);
-  const sparks = [block(MAT.ledInfo, 0.08, 0.08, 0.08, 0.2, 0.45, -0.9, false), block(MAT.ledInfo, 0.08, 0.08, 0.08, -0.16, 0.55, -0.6, false)];
+  const sparks = [block(MAT.ledInfo, 0.08, 0.08, 0.08, 0.2, 0.9, 0, false), block(MAT.ledInfo, 0.08, 0.08, 0.08, -0.16, 1, 0.2, false)];
   sparks.forEach((s) => { s.visible = false; root.add(s); });
+  // Six legs in two sets of three that take turns, and two wings on each side. side: 1 = +x, -1 = -x.
+  const legs = [['tripo0_Left_Limb_0', 1, 0], ['tripo1_Right_Limb_0', 1, 1], ['tripo1_Left_Limb_0', 1, 0],
+    ['tripo0_Right_Limb_0', -1, 1], ['tripo2_Right_Limb_0', -1, 0], ['bone_27', -1, 1]]
+    .map(([name, side, set]) => ({ side, set, swing: joint(body, name, AXIS_Y, AXIS_Z) }));
+  const wings = [['bone_1', 1], ['bone_4', 1], ['bone_32', -1], ['tripoSpine_0', -1]]
+    .map(([name, side]) => ({ side, flap: joint(body, name, AXIS_Z) }));
   let stunned = false;
-  root.userData.setStunned = (v) => {
-    stunned = !!v;
-    for (const e of eyes) e.material = stunned ? MAT.stoneFar : MAT.lantern;
-  };
-  const walk = walker(root, rig, 0.06, 0.06);
+  root.userData.setStunned = (v) => { stunned = !!v; };
+  const walk = walker(root, rig, 0.04, 0.04, (a, amount) => {
+    for (const l of legs) {
+      const p = a * 3 + l.set * Math.PI;
+      l.swing(-l.side * Math.cos(p) * 0.35 * amount, l.side * Math.max(0, -Math.sin(p)) * 0.25 * amount);
+    }
+  });
+  const offset = Math.random() * 10;                                // so the swarm does not buzz in step
   animate(root, (dt, t) => {
     walk(dt);
-    fall.rotation.x = ease(fall.rotation.x, stunned ? -Math.PI / 2 : 0, dt, 12);    // stunned: flat on his back
-    fall.position.y = ease(fall.position.y, stunned ? 0.1 * size : 0, dt, 12);
+    const flap = stunned ? 0 : Math.sin((t + offset) * 45) * 0.35;
+    for (const w of wings) w.flap(w.side * flap);
+    fall.rotation.z = ease(fall.rotation.z, stunned ? Math.PI : 0, dt, 12);         // stunned: flat on its back
+    fall.position.y = ease(fall.position.y, stunned ? 0.6 * size : 0, dt, 12);
     const blink = Math.floor(t * 8) % 2 === 0;
     sparks[0].visible = stunned && blink;
     sparks[1].visible = stunned && !blink;
@@ -1170,7 +1230,9 @@ export function createTurret() {
   const root = new THREE.Group();
   root.name = 'turret';
   const size = 1.8, eyeX = 0.05 * size, eyeY = 0.796 * size, eyeZ = 0.117 * size;
-  root.add(modelRig(GUNNER, size));
+  const body = modelRig(GUNNER, size);
+  const arms = ['Left', 'Right'].map((s) => joint(body, `mixamorig${s}Arm`, AXIS_X));
+  root.add(body);
   const eyeMat = glow(PALETTE.danger);
   root.add(block(eyeMat, 0.05, 0.05, 0.03, eyeX, eyeY, eyeZ, false));
   const laserMat = glow(PALETTE.danger, { transparent: true, opacity: 0, depthWrite: false, fog: false });
@@ -1193,6 +1255,8 @@ export function createTurret() {
     eyeMat.color.set(PALETTE.danger).lerp(C_WHITE, charge * 0.6);
     flashT -= dt;
     for (const b of flashes) b.visible = flashT > 0;
+    const kick = -Math.max(0, flashT) * 3 + Math.sin(t * 1.6) * 0.03;      // the guns jump when he fires
+    for (const arm of arms) arm(kick);
   });
   return root;
 }
