@@ -54,3 +54,13 @@ canvas.dragging {
   max-width: 520px;
   line-height: 1.5;
 }
+
+#use-computer {
+  position: fixed; left: 50%; bottom: 18%; transform: translateX(-50%); z-index: 2;
+  padding: 12px 20px; min-height: 44px; font: 600 17px system-ui, sans-serif; cursor: pointer;
+  color: #f2f2f2; background: #000c; border: 2px solid #ff1a2e; border-radius: 6px;
+}
+#use-computer:hover, #use-computer:focus-visible { background: #ff1a2e; color: #000; }
+#use-computer[hidden] { display: none; }
+#fade { position: fixed; inset: 0; z-index: 5; background: #000; opacity: 0; pointer-events: none; transition: opacity .5s; }
+#fade.on { opacity: 1; }

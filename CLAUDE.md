@@ -15,9 +15,9 @@ python -m http.server 8000
 
 `package.json` only sets `"type": "module"`.
 
-## Two independent games
+## Two linked games
 
-The repo holds two prototypes that share no code and use different Three.js versions. Do not copy API usage between them without checking the version.
+Box Platform is the main world. The computer at its centre (`js/computer.js`) opens Netrunner by page navigation, and Netrunner links back to `../index.html`. Nothing is saved or passed between them yet. They share no code and use different Three.js versions, which is why they stay separate pages. Do not copy API usage between them without checking the version.
 
 | | Box Platform (root) | Netrunner (`netrunner/`) |
 |---|---|---|
@@ -27,7 +27,7 @@ The repo holds two prototypes that share no code and use different Three.js vers
 
 ### Box Platform
 
-A box player on an empty 100x100 platform with a third-person orbit camera. The camera must never become first-person; `zoomMinDist` enforces this.
+A box player on a 100x100 platform, empty apart from the computer, with a third-person orbit camera. The camera must never become first-person; `zoomMinDist` enforces this.
 
 - All tuning values live in `SETTINGS` at the top of `js/main.js`.
 - Startup errors span two files: the inline script in `index.html` defines `window.showError` and a 12-second load timeout, and `js/main.js` sets `window.gameStarted = true` once running. Keep that flag, or the page reports a false failure.

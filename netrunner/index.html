@@ -62,6 +62,8 @@ canvas.g{animation:shake .18s steps(3) 1}
 .keys b{color:var(--red)}
 .go{padding:14px 28px;min-height:44px;background:transparent;color:var(--ink);border:2px solid var(--red);font-size:18px;font-weight:700;box-shadow:0 0 16px #ff1a2e66,inset 0 0 16px #ff1a2e33}
 .go:hover,.go:focus-visible{background:var(--red);color:#000;outline:none}
+.back{display:inline-block;margin-left:10px;padding:14px 20px;min-height:44px;color:var(--ink);border:2px solid var(--blue);font-size:18px;text-decoration:none}
+.back:hover,.back:focus-visible{background:var(--blue);outline:none}
 .note{font-size:13px;opacity:.7;margin-top:16px}
 </style>
 <div class="ov" id="start">
@@ -78,12 +80,12 @@ canvas.g{animation:shake .18s steps(3) 1}
       <b>E</b><span>เจาะโหนด</span>
       <b>Q</b><span>ให้ AI แก้ปริศนาแทน</span>
     </div>
-    <button class="go" id="goBtn">เชื่อมต่อระบบ</button>
+    <button class="go" id="goBtn">เชื่อมต่อระบบ</button><a class="back" href="../index.html">กลับโลกหลัก</a>
     <p class="note">ต้นแบบนี้เล่นด้วยคีย์บอร์ดและเมาส์บนคอมพิวเตอร์</p>
   </div>
 </div>
 <div class="ov" id="pause" style="display:none">
-  <div class="card"><h1>หยุดชั่วคราว</h1><p>คลิกเพื่อกลับเข้าระบบ</p><button class="go" id="resumeBtn">กลับเข้าระบบ</button></div>
+  <div class="card"><h1>หยุดชั่วคราว</h1><p>คลิกเพื่อกลับเข้าระบบ</p><button class="go" id="resumeBtn">กลับเข้าระบบ</button><a class="back" href="../index.html">ออกไปโลกหลัก</a></div>
 </div>
 
 <style>
@@ -114,7 +116,7 @@ canvas.g{animation:shake .18s steps(3) 1}
 </div>
 
 <div class="ov" id="end" style="display:none">
-  <div class="card"><h1 id="endT"></h1><div id="endB"></div><button class="go" onclick="location.reload()">เริ่มใหม่</button></div>
+  <div class="card"><h1 id="endT"></h1><div id="endB"></div><button class="go" onclick="location.reload()">เริ่มใหม่</button><a class="back" href="../index.html">กลับโลกหลัก</a></div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>

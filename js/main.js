@@ -1,8 +1,10 @@
 // Box Platform: a box player on a large empty platform, with a third-person camera you turn by dragging.
 import * as THREE from 'three';
+import { createComputer } from './computer.js';
 
 const SETTINGS = {
   platformSize: 100, platformThick: 0.6,
+  playerStartZ: 5,                                   // start in front of the computer, which stands at the centre
   playerSize: 1, playerSpeed: 4, response: 25,       // response: how fast the box reaches its wanted speed (per second)
   turnSpeed: 12,                                     // how fast the box turns to face where it moves
   cameraPitchDeg: 55, cameraPitchMinDeg: 20, cameraPitchMaxDeg: 80,
@@ -80,16 +82,17 @@ function start() {
   nose.position.set(0, size * 0.15, size * 0.55);   // the box faces +z in its own space
   nose.castShadow = true;
   player.add(body, nose);
-  player.position.set(0, size / 2, 0);
+  player.position.set(0, size / 2, SETTINGS.playerStartZ);
   player.rotation.y = Math.PI;                        // start facing away from the camera
   scene.add(player);
   const vel = new THREE.Vector2();
+  const computer = createComputer(scene);
 
   // Camera orbit: yaw spins round the box, pitch is the angle looking down.
   const camera = new THREE.PerspectiveCamera(SETTINGS.cameraFov, 1, 0.1, 300);
   const deg = THREE.MathUtils.degToRad;
   const view = { yaw: 0, pitch: deg(SETTINGS.cameraPitchDeg), dist: 30, baseDist: 30, zoom: 1, zoomGoal: 1 };
-  const camTarget = new THREE.Vector3(0, 0, 0);
+  const camTarget = new THREE.Vector3(0, 0, SETTINGS.playerStartZ);
 
   // Zoom is a factor of the start distance, kept between zoomMinDist units and zoomMaxFactor x the start.
   const clampZoom = (z) => THREE.MathUtils.clamp(z, SETTINGS.zoomMinDist / view.baseDist, SETTINGS.zoomMaxFactor);
@@ -194,6 +197,7 @@ function start() {
     if (keys.has('KeyD') || keys.has('ArrowRight')) side += 1;
     if (keys.has('KeyW') || keys.has('ArrowUp')) fwd += 1;
     if (keys.has('KeyS') || keys.has('ArrowDown')) fwd -= 1;
+    if (computer.entering) side = fwd = 0;
     const len = Math.hypot(side, fwd) || 1;
     side /= len; fwd /= len;
 
@@ -207,6 +211,7 @@ function start() {
     const edge = P / 2 - size / 2;
     player.position.x = THREE.MathUtils.clamp(player.position.x + vel.x * dt, -edge, edge);
     player.position.z = THREE.MathUtils.clamp(player.position.z + vel.y * dt, -edge, edge);
+    computer.collide(player.position, size * 0.6);
     if (Math.abs(player.position.x) === edge) vel.x = 0;
     if (Math.abs(player.position.z) === edge) vel.y = 0;
 
@@ -231,6 +236,7 @@ function start() {
     const dt = Math.min(Math.max(0, (now - last) / 1000), SETTINGS.maxStep);
     last = now;
     update(dt);
+    computer.update(player.position, now);
     renderer.render(scene, camera);
   });
 
