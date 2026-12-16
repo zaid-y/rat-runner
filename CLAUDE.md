@@ -15,6 +15,19 @@ python -m http.server 8000
 
 `package.json` only sets `"type": "module"`.
 
+## Art style
+
+The owner's chosen style for the game's visuals. Follow it for all new models, textures, lighting and effects:
+
+- Stylized painterly 3D
+- Hand-painted watercolor textures
+- Black ink outlines
+- Visible brush strokes
+- Storybook illustration
+- Soft pigment shading
+
+In practice, avoid photorealistic materials, flat untextured colours, glossy highlights and hard-edged shading. The current visuals were made before this choice and do not follow it yet, so do not copy their look into new work.
+
 ## Two linked games
 
 Box Platform is the main world. The computer at its centre (`js/computer.js`) opens Netrunner by page navigation, and Netrunner links back to `../index.html`. They share no code and use different Three.js versions, which is why they stay separate pages. Do not copy API usage between them without checking the version.
