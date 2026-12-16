@@ -4,5 +4,6 @@ Claude Code (Claude Opus 5.5, by Anthropic) also helped with this project, outsi
 - It set up the game's folder and GitHub repository, and restarted the app when needed.
 - It typed the team test messages from 16 December 2026 that are listed under "What the person asked for" (the ones that start with "Do not make a game yet" or "Please run the team test").
 - From 16 December 2026 it also leads the game team for the user, in the team chat named "hi". From the first game brief on, it writes messages to the team there, based on the user's game idea. Those messages are listed under "What the person asked for", but Claude Code typed them.
+- On 16 December 2026, at the user's request, it merged the main branch into the Leak branch, kept only the Leak game and removed the Netrunner game and the Box Platform world. It also did a short test of Leak in the browser.
 
 When this note was written, on 16 December 2026, no game code existed yet.
