@@ -52,6 +52,8 @@ canvas.dragging {
   bottom: 14px;
   transform: translateX(-50%);
   width: min(320px, 70vw);
+  padding: 4px 8px 6px;
+  background: rgba(9, 10, 13, 0.8);       /* flat dark strip, so the bar reads on lit stone */
   font-size: 13px;
 }
 
@@ -223,8 +225,9 @@ canvas.dragging {
 #grid .cell {
   aspect-ratio: 1;
   padding: 0;
-  font: inherit;
-  font-size: 15px;
+  font-family: 'Courier New', monospace;   /* numbers must read clearly: the pixel font's 5 looks like an S */
+  font-weight: 700;
+  font-size: 16px;
   background: #13211a;
   color: #8ea58f;
   border: 2px solid #2c4433;
@@ -264,6 +267,8 @@ canvas.dragging {
 
 #hackInfo {
   min-height: 2.6em;
+  font-family: 'Courier New', monospace;
+  font-weight: 700;
   font-size: 13px;
   color: #a9c0a4;
 }
@@ -531,10 +536,50 @@ button.alt {
   .controls { grid-template-columns: 1fr; }
   #files { font-size: 13px; }
   #chat { width: calc(100vw - 110px); font-size: 12px; }
+  #chat p.old { display: none; }           /* phones: only the 2 newest messages */
 }
 
 /* Upright phones: the puzzle uses 90% of the screen width. */
 @media (orientation: portrait) and (max-width: 700px) {
   #hack { width: 90vw; padding: 10px; }
   #grid { max-width: 280px; }
+}
+
+/* While hacking the touch stick is hidden, so the detection bar can go back to the bottom. */
+body.touch.hacking #meter { bottom: 14px; }
+
+/* Narrow windows: the puzzle fills the bottom, so the detection bar moves to the top while you hack. */
+@media (max-width: 760px) {
+  body.hacking #meter, body.touch.hacking #meter { bottom: auto; top: 40px; }
+  body.hacking #chat { display: none; }
+}
+
+/* Short screens such as sideways phones: grid on the left, words and buttons on the right, so it all fits. */
+@media (max-height: 500px) {
+  #hack {
+    left: auto;
+    right: 12px;
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    width: 470px;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
+    padding: 8px 10px;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-areas: "title title" "grid howto" "grid info" "grid row";
+    column-gap: 12px;
+    align-items: center;
+  }
+  #hack .title { grid-area: title; }
+  #howto { grid-area: howto; margin: 0; font-size: 12px; }
+  #grid { grid-area: grid; width: min(200px, calc(100vh - 80px)); margin: 0; }
+  #grid .cell { font-size: 13px; }
+  #hackInfo { grid-area: info; min-height: 0; font-size: 12px; }
+  #hack .row { grid-area: row; margin-top: 0; }
+  #hack .keys { display: none; }
+  body.hacking #meter, body.touch.hacking #meter { top: auto; bottom: 10px; }
+  body.hacking #chat { display: none; }
 }

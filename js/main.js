@@ -25,7 +25,7 @@ const SETTINGS = {
   cameraPitchDeg: 55, cameraPitchMinDeg: 20, cameraPitchMaxDeg: 80,
   cameraFov: 35, viewWidth: 30, cameraFollow: 6,
   mouseSensitivity: 0.005, touchSensitivity: 0.008, invertY: false,
-  zoomMinDist: 5, zoomMaxFactor: 2, wheelZoomSpeed: 0.0015, zoomSmooth: 10,
+  zoomMinDist: 5, zoomMaxFactor: 2, zoomMaxDist: 60, wheelZoomSpeed: 0.0015, zoomSmooth: 10,   // past ~60 the fog hides everything
   maxStep: 0.1,
 };
 const S = SETTINGS;
@@ -138,7 +138,7 @@ function start() {
   const camera = new THREE.PerspectiveCamera(S.cameraFov, 1, 0.1, 300);
   const view = { yaw: 0, pitch: deg(S.cameraPitchDeg), dist: 30, baseDist: 30, zoom: 1, zoomGoal: 1 };
   const camTarget = new THREE.Vector3();
-  const clampZoom = (z) => THREE.MathUtils.clamp(z, S.zoomMinDist / view.baseDist, S.zoomMaxFactor);
+  const clampZoom = (z) => THREE.MathUtils.clamp(z, S.zoomMinDist / view.baseDist, Math.min(S.zoomMaxFactor, S.zoomMaxDist / view.baseDist));
 
   function placeCamera() {
     view.dist = view.baseDist * view.zoom;
@@ -158,7 +158,9 @@ function start() {
     renderer.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    view.baseDist = S.viewWidth / (2 * Math.tan(deg(S.cameraFov) / 2) * camera.aspect);
+    // viewWidth units across a wide screen; on an upright phone the same units fit top to bottom instead,
+    // so the camera never backs off into the fog.
+    view.baseDist = S.viewWidth / (2 * Math.tan(deg(S.cameraFov) / 2) * Math.max(1, camera.aspect));
     view.zoom = clampZoom(view.zoom);
     view.zoomGoal = clampZoom(view.zoomGoal);
     placeCamera();
@@ -307,11 +309,13 @@ function start() {
   // ---------------------------------------------------------------- game state
   const G = { mode: 'start' };
 
-  // fromCheckpoint: caught during the upload, so keep the 3 hacked terminals and start at the room 4 door.
-  function resetLevel(fromCheckpoint = false) {
+  // fromCheckpoint: caught after reaching the upload, so keep the 3 hacked terminals and the upload done so far,
+  // and start at the room 4 door. This stays true for every retry until a full new game.
+  function resetLevel(fromCheckpoint = false, keepUpload = 0) {
     Object.assign(G, {
-      alert: 0, files: 0, hack: null, upload: 0, hunt: false, time: 0, seen: false, warned: false,
-      stepT: 0, seenT: 0, sirenT: 0, upT: 0, knownX: 0, knownZ: 0, ping: false, uploading: false, checkpoint: false,
+      alert: 0, files: 0, hack: null, upload: keepUpload, hunt: false, time: 0, seen: false, warned: false,
+      stepT: 0, seenT: 0, sirenT: 0, upT: 0, knownX: 0, knownZ: 0, ping: false, uploading: false,
+      checkpoint: false, fromCheckpoint,
     });
     const s = fromCheckpoint ? LEVEL.checkpoint : LEVEL.playerStart;
     Object.assign(P, { x: s.x, z: s.z, vx: 0, vz: 0, face: s.face, sneak: false, noisy: false });
@@ -329,7 +333,7 @@ function start() {
       t.obj.userData.setState(fromCheckpoint ? 'done' : 'locked');
     }
     if (fromCheckpoint) G.files = terminals.length;
-    uplink.obj.userData.setProgress(0);
+    uplink.obj.userData.setProgress(G.upload);
     for (const g of guards) {
       const [x, z] = g.path[0], [x2, z2] = g.path[1 % g.path.length];
       Object.assign(g, { x, z, face: angleTo(x, z, x2, z2), wp: 0, wait: 0, state: 'patrol', fast: false, sees: false,
@@ -346,7 +350,7 @@ function start() {
 
   function beginGame(retry) {
     const fromCheckpoint = retry && G.checkpoint;
-    resetLevel(fromCheckpoint);
+    resetLevel(fromCheckpoint, fromCheckpoint ? G.upload : 0);
     showScreen(null);
     hud.hidden = false;
     G.mode = 'play';
@@ -495,11 +499,11 @@ function start() {
   }
   function caught() {
     leaveHack();
-    G.checkpoint = G.hunt;                                         // caught during the upload: keep the files
+    G.checkpoint = G.hunt || G.fromCheckpoint;                     // reached the upload: keep the files and progress
     G.mode = 'caught';
     sfx.caught();
     $('caughtText').textContent = G.checkpoint
-      ? 'Security has you. You keep your 3 files and start again at the uplink room door.'
+      ? `Security has you. You keep your 3 files and the upload so far (${Math.round(G.upload * 100)}%), and start again at the uplink room door.`
       : 'Security has you. The files stay hidden.';
     showScreen('caught');
   }
