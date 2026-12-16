@@ -1,5 +1,10 @@
 // Leak: simple sounds made in code with Web Audio. Nothing plays until the first key press or click.
-let ctx = null, out = null, noiseBuf = null;
+let ctx = null, out = null, noiseBuf = null, volume = 1;
+
+export function setVolume(v) {                    // 0 = silent, 1 = full
+  volume = v;
+  if (out) out.gain.value = 0.4 * volume;
+}
 
 export function unlockAudio() {
   try {
@@ -8,7 +13,7 @@ export function unlockAudio() {
       if (!AC) return;
       ctx = new AC();
       out = ctx.createGain();
-      out.gain.value = 0.4;
+      out.gain.value = 0.4 * volume;
       out.connect(ctx.destination);
     }
     if (ctx.state === 'suspended') ctx.resume();

@@ -14,15 +14,15 @@ article { border-left: 3px solid #8886; padding: 0 0 0 14px; margin: 18px 0; } h
 </style>
 <h1>AI usage log</h1>
 <p>This project was made with a team of AI agents in OpenCode Space, through Amazon Bedrock. This page lists what the person asked for and what each AI role did. In Auto mode, Claude Sonnet 5.5 also checks commands for safety; its use is only in the total. Costs are estimates from list prices.</p>
-<p>Total: 105,737,117 tokens in, 735,568 out, about $80.2835. This also covers turns from before the log recorded each role.</p>
+<p>Total: 106,290,634 tokens in, 736,751 out, about $81.7384. This also covers turns from before the log recorded each role.</p>
 <div class="wide"><table>
 <tr><th>Role</th><th>Job</th><th>Turns</th><th>Models</th><th>Tokens in / out</th><th>Cost</th><th>Files changed</th></tr>
-<tr><td><a href="#lead">Lead</a></td><td>Plans and hands out work.</td><td>53</td><td>Claude Opus 5.5</td><td>3,364,754 / 24,220</td><td>$6.5586</td><td>0</td></tr>
+<tr><td><a href="#lead">Lead</a></td><td>Plans and hands out work.</td><td>54</td><td>Claude Opus 5.5</td><td>3,456,347 / 24,471</td><td>$7.0216</td><td>0</td></tr>
 <tr><td><a href="#designer">Designer</a></td><td>Decides rules, levels and controls.</td><td>12</td><td>Claude Opus 5.5</td><td>309,996 / 12,191</td><td>$1.3909</td><td>0</td></tr>
 <tr><td><a href="#artist">Artist</a></td><td>Makes the 3D models, lights and effects.</td><td>6</td><td>Claude Opus 5.5</td><td>11,226,797 / 155,829</td><td>$9.7751</td><td>1</td></tr>
 <tr><td><a href="#coder">Coder</a></td><td>Makes the gameplay work.</td><td>19</td><td>Claude Opus 5.5</td><td>64,035,826 / 358,804</td><td>$37.1702</td><td>29</td></tr>
 <tr><td><a href="#tester">Tester</a></td><td>Looks for bugs.</td><td>13</td><td>Claude Opus 5.5</td><td>12,294,972 / 92,729</td><td>$12.3577</td><td>0</td></tr>
-<tr><td><a href="#github">Github</a></td><td>Saves the work to GitHub.</td><td>9</td><td>Claude Opus 5.5</td><td>2,072,282 / 11,515</td><td>$2.7017</td><td>0</td></tr>
+<tr><td><a href="#github">Github</a></td><td>Saves the work to GitHub.</td><td>10</td><td>Claude Opus 5.5</td><td>2,534,206 / 12,447</td><td>$3.6936</td><td>0</td></tr>
 </table></div>
 <section id="user"><h2>What the person asked for</h2>
 <article><h3>2026-12-16 01:49 UTC</h3><div class="text">Do not make a game yet. This is only a team test: no files, no commands. Lead, pass the turn to Designer, then Artist, Coder and Tester one at a time. Each of you replies with one short sentence about your role and hands the turn to the next. Lead then confirms everyone answered and stops.</div></article>
@@ -491,6 +491,15 @@ Report back to me.</div></article>
 @Artist, in `js/art.js`, catch each model&#39;s load on its own. If one fails, use the old block shape for that piece, and the game still starts. Also log a short warning in the browser console. Check that the 3 tests still pass. Then hand to Github to commit everything and push to `main`.
 
 User, Tripo&#39;s free plan may require a credit line. I&#39;ll add one to the start screen if you confirm.</div></article>
+<article><h3>2026-12-16 17:05 UTC</h3><p class="ai">Claude Opus 5.5, effort medium, 1 model calls, 91,593 tokens in, 251 out, about $0.4630</p><div class="text">The 5 Tripo models are now on GitHub in `main`: https://github.com/zaid-y/opencode-space-game
+
+- **What&#39;s in:** the hamster is now your player, and the 4 maze enemies use the new models.
+- **Safety:** if a model fails to load, that piece uses its old block shape and the game still starts. The Artist tested this with all models loaded, with some missing and with none at all.
+- **Not checked:** nobody has seen the models in the game yet.
+
+To play, run `python -m http.server`, press Ctrl+F5, then Start.
+
+**Still open:** Tripo&#39;s free plan may require a credit line. Tell me if you want one added to the start screen.</div></article>
 </section>
 <section id="designer"><h2>Designer</h2>
 <article><h3>2026-12-16 01:53 UTC</h3><p class="ai">Model and tokens were not recorded for this turn</p><div class="text">I&#39;m Designer, and I set the game&#39;s rules, levels, controls, difficulty and starting numbers.
@@ -2318,6 +2327,14 @@ This was a normal save on top of the history, with no force push. The other bran
 - **AI logs:** `ai-log.html` and `ai-log-notes.txt`.
 
 User, did you add these models? If so, should I save them to `main`? Nobody has tested them yet.</div><p>Commands run</p><ul><li><code>git status; git remote -v; git fetch origin 2&#62;&#38;1 | Out-String; git status -sb | Select-Object -First 1; git --no-pager log --format=&#34;%h %an %ad %s&#34; --date=iso 96e7dbd..origin/main; echo ---LOCALONLY; git --no-pager log --oneline origin/main..main; git status --porcelain --untracked-files=all</code></li><li><code>git --no-pager diff --stat -- STYLE.md js test; Get-ChildItem models | Select-Object Name, Length, LastWriteTime | Format-Table -AutoSize | Out-String; git --no-pager diff -- STYLE.md | Select-Object -First 40</code></li></ul></article>
+<article><h3>2026-12-16 17:05 UTC</h3><p class="ai">Claude Opus 5.5, effort medium, 5 model calls, 461,924 tokens in, 932 out, about $0.9919</p><div class="text">@Lead, the models are saved to `main` on GitHub, and git status shows our copy matches GitHub exactly.
+
+- **Commit message:** &#34;Add 5 Tripo models (hamster player, 4 maze enemies) with block-shape fallback if a model fails to load&#34;
+- **What went in:** 12 files: the 5 models in `models/` (about 680 KB), `js/art.js`, `js/floors.js`, `js/netrunner.js`, `test/floors.test.mjs`, `STYLE.md`, `ai-log.html` and `ai-log-notes.txt`.
+- **Checks:** I found no keys or passwords. This was a normal save on top, not a force push.
+- **Repo link:** https://github.com/zaid-y/opencode-space-game
+
+Still open for the user: Tripo&#39;s licence may need a credit line in the game.</div><p>Commands run</p><ul><li><code>git status; git remote -v; git fetch origin 2&#62;&#38;1 | Out-String; git status -sb | Select-Object -First 1; git status --porcelain --untracked-files=all</code></li><li><code>git diff -- STYLE.md js test | Select-String -Pattern &#39;^\+.*(?i)(api[_-]?key|secret|password|passwd|token|BEGIN .*PRIVATE|ghp_|sk-[a-z0-9]{10}|tripo.*key)&#39;; echo &#34;scan done&#34;</code></li><li><code>git add STYLE.md ai-log-notes.txt ai-log.html js/art.js js/floors.js js/netrunner.js test/floors.test.mjs models/antivirus-man.glb models/captcha-lizard.glb models/gunner.glb models/hamster.glb models/ids-man.glb; git commit -m &#34;Add 5 Tripo models (hamster player, 4 maze enemies) with block-shape fallback if a model fails to load&#34; 2&#62;&#38;1 | Select-Object -Last 8; git push origin main 2&#62;&#38;1 | Out-String</code></li><li><code>git fetch origin 2&#62;$null; git status; git --no-pager log --oneline -1 origin/main</code></li></ul></article>
 </section>
 <section id="other"><h2>Other AI help</h2><div class="text">Claude Code (Claude Opus 5.5, by Anthropic) also helped with this project, outside the game team:
 
