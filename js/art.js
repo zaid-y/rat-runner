@@ -21,7 +21,8 @@
 //   createVisionCone(r, deg)   a flat, see-through slice on the floor (y 0.03) in one flat colour. Its tip is at the
 //                              origin and it opens toward +z. Add it as a child of a guard or camera.
 //                              userData.setAlert(0..1): gold -> dark red. userData.setRange(r).
-//                              It is drawn through walls, so the sight check in the game code must still test walls.
+//                              userData.setReach(distances): cuts each ray short where it meets a wall. Ray i of n
+//                              is at local angle userData.rayAngle(i, n); see CONE_RAYS below createVisionCone.
 //   createTerminal()           desk 1.4 x 0.78 x 0.7, monitor top at 1.6. The screen faces +z: stand about 1 unit in
 //                              front of it. userData.setState('locked' | 'hacking' | 'done'): a red lock, gold
 //                              scrolling code, or a blue tick. Each has a small light of the same colour.
@@ -432,42 +433,90 @@ export function createSecurityCam() {
   return root;
 }
 
-const coneShapes = new Map();
-function coneGeometry(angleDeg) {
-  const key = Math.round(Math.min(359, Math.max(1, angleDeg)) * 10) / 10;
-  if (!coneShapes.has(key)) {
-    const half = THREE.MathUtils.degToRad(key) / 2;
-    const segs = Math.max(4, Math.ceil(key / 6));
-    // Unit radius slice centred on +z, lying flat. Scaled by the range.
-    const fill = new THREE.CircleGeometry(1, segs, -Math.PI / 2 - half, half * 2).rotateX(-Math.PI / 2);
-    const pts = [new THREE.Vector3()];
-    for (let i = 0; i <= segs; i++) {
-      const a = -half + (2 * half * i) / segs;
-      pts.push(new THREE.Vector3(Math.sin(a), 0, Math.cos(a)));
-    }
-    pts.push(new THREE.Vector3());
-    coneShapes.set(key, { fill, edge: new THREE.BufferGeometry().setFromPoints(pts) });
-  }
-  return coneShapes.get(key);
-}
 const C_CALM = new THREE.Color(PALETTE.lantern);
 
+// A vision cone is a fan of rays. Each cone owns one fill shape and one outline, made once per ray count and then
+// only moved, so cutting it short at walls every frame creates nothing new.
+//   Ray i of n points at local angle  a = -half + i * (2 * half) / (n - 1)   (a = 0 is straight ahead, +z).
+//   Local direction (sin a, 0, cos a). In the world: angle = the guard's or camera's rotation.y + a,
+//   direction (sin angle, cos angle), the same convention as main.js.
+export const CONE_RAYS = 32;
+
 export function createVisionCone(range = 8, angleDeg = 60) {
-  const { fill, edge } = coneGeometry(angleDeg);
   const root = new THREE.Group();
   root.name = 'visionCone';
-  const scaled = new THREE.Group();
-  scaled.position.y = 0.03;
+  const holder = new THREE.Group();
+  holder.position.y = 0.03;
   // Each cone has its own materials, because each one changes colour on its own. No fog: always fair to see.
-  const fillMat = new THREE.MeshBasicMaterial({ color: C_CALM.clone(), transparent: true, depthWrite: false, fog: false });
+  const fillMat = new THREE.MeshBasicMaterial({
+    color: C_CALM.clone(), transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
+  });
   const edgeMat = new THREE.LineBasicMaterial({ color: C_CALM.clone(), transparent: true, depthWrite: false, fog: false });
-  const area = new THREE.Mesh(fill, fillMat);
-  const rim = new THREE.Line(edge, edgeMat);
+  const area = new THREE.Mesh(new THREE.BufferGeometry(), fillMat);
+  const rim = new THREE.Line(new THREE.BufferGeometry(), edgeMat);
   rim.position.y = 0.005;
   area.renderOrder = rim.renderOrder = 1;
-  scaled.add(area, rim);
-  root.add(scaled);
-  root.userData.setRange = (r) => scaled.scale.set(r, 1, r);
+  holder.add(area, rim);
+  root.add(holder);
+
+  const half = THREE.MathUtils.degToRad(Math.min(359, Math.max(1, angleDeg))) / 2;
+  const cone = { range, half, n: 0, dist: [], fillPos: null, edgePos: null };
+
+  // Build the fan for n rays: point 0 is the tip, points 1..n are the ray ends.
+  function build(n) {
+    cone.n = n;
+    cone.dist = new Array(n).fill(cone.range);
+    cone.fillPos = new THREE.BufferAttribute(new Float32Array((n + 1) * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    const index = [];
+    for (let i = 1; i < n; i++) index.push(0, i, i + 1);
+    area.geometry.dispose();
+    area.geometry = new THREE.BufferGeometry();
+    area.geometry.setAttribute('position', cone.fillPos);
+    area.geometry.setIndex(index);
+    cone.edgePos = new THREE.BufferAttribute(new Float32Array((n + 2) * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    rim.geometry.dispose();
+    rim.geometry = new THREE.BufferGeometry();
+    rim.geometry.setAttribute('position', cone.edgePos);       // tip, ray ends, back to the tip
+    for (const g of [area.geometry, rim.geometry]) g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), cone.range);
+  }
+  function write() {
+    const { n, half: h, dist, fillPos, edgePos } = cone;
+    for (let i = 0; i < n; i++) {
+      const a = -h + (2 * h * i) / (n - 1), d = dist[i];
+      const x = Math.sin(a) * d, z = Math.cos(a) * d;
+      fillPos.setXYZ(i + 1, x, 0, z);
+      edgePos.setXYZ(i + 1, x, 0, z);
+    }
+    fillPos.setXYZ(0, 0, 0, 0);
+    edgePos.setXYZ(0, 0, 0, 0);
+    edgePos.setXYZ(n + 1, 0, 0, 0);
+    fillPos.needsUpdate = edgePos.needsUpdate = true;
+  }
+
+  // The local angle of ray i out of n, for casting rays in the game code.
+  root.userData.rayAngle = (i, n = CONE_RAYS) => -cone.half + (2 * cone.half * i) / (n - 1);
+  root.userData.halfAngle = half;
+  // Full length again, n rays. Also clears any cut made by setReach.
+  root.userData.setRange = (r, n = cone.n || CONE_RAYS) => {
+    cone.range = Math.max(0, r);
+    root.userData.range = cone.range;
+    build(Math.max(2, n));
+    write();
+  };
+  // Cut each ray short where it hits a wall. distances[i] belongs to ray i (see rayAngle); any count of 2 or more
+  // works, and the shape is only rebuilt if the count changes. Each distance is kept between 0 and the range.
+  root.userData.setReach = (distances) => {
+    const n = distances.length;
+    if (n < 2) return;
+    const rebuilt = n !== cone.n;
+    if (rebuilt) build(n);
+    let changed = false;
+    for (let i = 0; i < n; i++) {
+      const d = Math.min(cone.range, Math.max(0, +distances[i] || 0));
+      if (Math.abs(d - cone.dist[i]) > 1e-3) { cone.dist[i] = d; changed = true; }
+    }
+    if (changed || rebuilt) write();
+  };
   root.userData.setAlert = (t) => {
     t = clamp01(t);
     fillMat.color.copy(C_CALM).lerp(C_DANGER, t);

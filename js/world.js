@@ -7,6 +7,29 @@ const box = (x, z, w, d) => ({ x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: 
 // Footprint of a terminal desk (1.4 x 0.7) after turning it by `face`.
 export const deskSize = (face) => (Math.abs(Math.sin(face)) > 0.5 ? [0.7, 1.4] : [1.4, 0.7]);
 
+// How far a ray from (ax, az) going along the unit direction (dx, dz) travels before it enters one of the boxes,
+// up to max. Used to cut vision cones short at walls. A ray that starts inside a box has length 0.
+export function rayLength(ax, az, dx, dz, max, boxes) {
+  let best = max;
+  for (const b of boxes) {
+    let t0 = 0, t1 = best;
+    if (Math.abs(dx) < 1e-9) { if (ax < b.x1 || ax > b.x2) continue; } else {
+      let ta = (b.x1 - ax) / dx, tb = (b.x2 - ax) / dx;
+      if (ta > tb) { const s = ta; ta = tb; tb = s; }
+      if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
+      if (t0 > t1) continue;
+    }
+    if (Math.abs(dz) < 1e-9) { if (az < b.z1 || az > b.z2) continue; } else {
+      let ta = (b.z1 - az) / dz, tb = (b.z2 - az) / dz;
+      if (ta > tb) { const s = ta; ta = tb; tb = s; }
+      if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
+      if (t0 > t1) continue;
+    }
+    best = t0;
+  }
+  return best;
+}
+
 // Does the segment a -> b touch the box grown by pad?
 function segHits(ax, az, bx, bz, b, pad) {
   const x1 = b.x1 - pad, x2 = b.x2 + pad, z1 = b.z1 - pad, z2 = b.z2 + pad;
@@ -62,6 +85,8 @@ export function createWorld(level, opts = {}) {
   }
 
   const sightBlocked = (ax, az, bx, bz) => sight.some((b) => segHits(ax, az, bx, bz, b, 0));
+  // Vision cones: the same boxes that block sight (walls, cover, pillars and closed doors) cut the drawn cone.
+  const sightRay = (ax, az, dx, dz, max) => rayLength(ax, az, dx, dz, max, sight);
   const pathBlocked = (ax, az, bx, bz, pad = R * 0.9) => solid.some((b) => segHits(ax, az, bx, bz, b, pad));
 
   // In range, inside the view angle and not behind a wall.
@@ -164,5 +189,5 @@ export function createWorld(level, opts = {}) {
   }
 
   setDoors([]);
-  return { R, setDoors, canSee, sightBlocked, pathBlocked, pushCircle, nextPoint, pathLength, field, nearestFree, isFree: (x, z) => free[cellOf(x, z)] === 1 };
+  return { R, setDoors, canSee, sightBlocked, sightRay, pathBlocked, pushCircle, nextPoint, pathLength, field, nearestFree, isFree: (x, z) => free[cellOf(x, z)] === 1 };
 }

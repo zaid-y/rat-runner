@@ -194,6 +194,8 @@ canvas.dragging {
   transform: translateY(-50%);
   width: 300px;
   max-width: 90vw;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
   box-sizing: border-box;
   padding: 12px 14px;
   background: rgba(10, 18, 13, 0.95);
@@ -317,6 +319,33 @@ body.touch #hack .keys {
 #hack.bad {
   border-color: #c0584a;
   background: rgba(40, 12, 12, 0.95);
+}
+
+/* ---------- inside a terminal (Netrunner): same stone look, only a pause button is added ---------- */
+
+#btnPause {
+  display: none;
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 14px;
+  font-size: 14px;
+  pointer-events: auto;
+}
+
+body.net #btnPause { display: block; }
+body.net canvas { cursor: crosshair; }
+
+#hack button.ai {
+  color: #697fa4;
+  border-color: #323134;
+}
+
+#hack button.ai:disabled {
+  color: #4c4a4c;
+  border-color: #26262b;
+  cursor: default;
 }
 
 /* ---------- touch controls ---------- */

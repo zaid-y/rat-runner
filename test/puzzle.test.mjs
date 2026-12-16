@@ -61,6 +61,11 @@ for (let level = 0; level < 3; level++) {
   check(q.cells[ni].state === 'dead', 'a failed square goes dead');
   for (let i = 0; i < q.cells.length; i++) q.tryCell(i);
   check(!q.canStillWin(), 'all dead: no line can be made, so Reset should glow');
+  q.autoWin();
+  check(q.won && q.winLine && q.winLine.every((j) => q.cells[j].state === 'ok'), 'AI help wins even when every square is dead');
+  const a = createPuzzle(1, seeded(5));
+  a.autoWin();
+  check(a.won && a.winLine.every((j) => !a.cells[j].risky), 'AI help picks a line with no risky square');
 }
 
 console.log(fails ? `${fails} puzzle check(s) failed` : 'All puzzle checks passed');

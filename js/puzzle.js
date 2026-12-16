@@ -64,6 +64,16 @@ export function createPuzzle(level, rng = Math.random) {
     reset() { for (const c of cells) c.state = 'open'; p.won = false; p.winLine = null; },
     // Can some line still be finished without a reset?
     canStillWin() { return lines.some((l) => l.every((j) => cells[j].state !== 'dead')); },
+    // Q: the AI links a line for you at once (a line with no risky square when there is one).
+    autoWin() {
+      if (p.won) return;
+      const usable = (l) => l.every((j) => cells[j].state !== 'dead');
+      let line = lines.find((l) => usable(l) && l.every((j) => !cells[j].risky)) || lines.find(usable);
+      if (!line) { p.reset(); line = lines.find((l) => l.every((j) => !cells[j].risky)) || lines[0]; }
+      for (const j of line) cells[j].state = 'ok';
+      p.winLine = line;
+      p.won = true;
+    },
     safeLines() { return lines.filter((l) => l.every((j) => !cells[j].risky)).length; },
   };
   return p;

@@ -34,25 +34,27 @@
   <!-- In-game display -->
   <div id="hud" hidden>
     <div id="meter">
-      <span class="label">DETECTION</span>
+      <span class="label" id="meterLabel">DETECTION</span>
       <b id="status">Hidden</b>
       <div class="bar"><div id="meterFill"></div></div>
     </div>
     <div id="files">Files 0 / 3</div>
+    <button id="btnPause" type="button">Pause</button>
     <div id="chat"></div>
     <div id="sneak" hidden>Sneaking (silent)</div>
     <div id="prompt"></div>
     <div id="marks"></div>
     <div id="hack" hidden>
-      <div class="title">TERMINAL <span id="hackNum">1</span></div>
+      <div class="title" id="hackTitle">NODE 1</div>
       <p id="howto"></p>
       <div id="grid"></div>
       <div id="hackInfo"></div>
       <div class="row">
         <button id="btnReset" type="button">Reset</button>
         <button id="btnLeave" type="button" class="alt">Leave (Esc)</button>
+        <button id="btnAI" type="button" class="ai">Let the AI do it (Q)</button>
       </div>
-      <small class="keys">Arrow keys choose · Enter or Space tries · R resets · Esc leaves</small>
+      <small class="keys">Arrow keys choose · Enter or Space tries · R resets · Q asks the AI · Esc leaves</small>
     </div>
     <div id="touch">
       <div id="stick"><div id="knob"></div></div>
@@ -67,17 +69,25 @@
       <p class="story">You are an ordinary student. You overheard a secret: the university and the government plan to make
         everyone rely on AI, so people think less and are easier to control. Break into their building, copy the proof
         and send it to the whole country.</p>
-      <p class="goal"><b>Goal:</b> hack 3 terminals, then stand on the uplink ring and hold E until the upload is done. If the detection bar fills, you are caught and start again.</p>
+      <p class="goal"><b>Goal:</b> jack into 3 terminals and win the network inside each one. Then stand on the uplink ring and hold E until the upload is done. If the detection bar fills, you are caught and start again.</p>
       <div class="controls">
         <div><b>WASD / arrows</b> move</div>
         <div><b>Shift</b> sneak (slow, silent)</div>
-        <div><b>E</b> hack a terminal / hold at the uplink</div>
-        <div><b>Hacking</b> click squares to link 3 in a row (arrows + Enter also work)</div>
-        <div><b>Mouse drag</b> turn the camera</div>
-        <div><b>Scroll wheel</b> zoom</div>
-        <div class="touchonly"><b>Touch</b> left stick moves (light push = sneak), E button acts, tap squares to hack, drag to turn, pinch to zoom</div>
+        <div><b>E</b> jack in / hold at the uplink</div>
+        <div><b>Mouse drag</b> turn the camera · <b>wheel</b> zoom</div>
       </div>
-      <p class="tips">Guards see 8 m ahead and hear footsteps within 4 m. Cameras sweep slowly. Walls and crates block their view.</p>
+      <p class="goal"><b>Inside a terminal</b> you dive into a first-person network. Hack every data node, then walk into the gate.
+        Losing there throws you out and detection jumps to 50%.</p>
+      <div class="controls">
+        <div><b>Mouse</b> look (click first) · <b>WASD</b> move</div>
+        <div><b>Shift / C</b> sneak · <b>arrows</b> turn</div>
+        <div><b>E</b> hack a node / knock out a guard from behind</div>
+        <div><b>Nodes</b> click squares to link 3 in a row</div>
+        <div><b>Q</b> let the AI hack a node: costs 1 of 3 clarity</div>
+        <div><b>Esc</b> pause or leave a puzzle</div>
+        <div class="touchonly"><b>Touch</b> left stick moves (light push = sneak), E button acts, tap squares, drag to look or turn, pinch to zoom</div>
+      </div>
+      <p class="tips">Guards see 8 m ahead and hear footsteps within 4 m. Walls block their view. Every time you let the AI think for you, the world loses colour.</p>
       <button id="btnStart" class="big">Start</button>
       <a class="ailog" href="ai-log.html" target="_blank" rel="noopener">AI log</a>
     </div>
@@ -88,6 +98,17 @@
       <h1 class="red">CAUGHT</h1>
       <p id="caughtText">Security has you. The files stay hidden.</p>
       <button id="btnRetry" class="big">Try again</button>
+    </div>
+  </div>
+
+  <div id="netpause" class="screen" hidden>
+    <div class="card">
+      <h2>Inside the terminal</h2>
+      <p>The network is paused. Jacking out now counts as being thrown out: detection jumps to 50%.</p>
+      <div class="row">
+        <button id="btnResume" class="big">Resume (Enter)</button>
+        <button id="btnJackOut" class="big alt">Jack out</button>
+      </div>
     </div>
   </div>
 

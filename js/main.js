@@ -2,11 +2,12 @@
 import * as THREE from 'three';
 import {
   createPlayer, createGuard, createSecurityCam, createVisionCone, createTerminal,
-  createWall, createDoor, createUplink, createFloor, setupAtmosphere, updateArt, PALETTE, PIXEL_HEIGHT,
+  createWall, createDoor, createUplink, createFloor, setupAtmosphere, updateArt, PALETTE, PIXEL_HEIGHT, CONE_RAYS,
 } from './art.js';
 import { LEVEL } from './level.js';
-import { createWorld } from './world.js';
+import { createWorld, deskSize } from './world.js';
 import { createPuzzle, PUZZLE_RULES } from './puzzle.js';
+import { createNetrunner, NR } from './netrunner.js';
 import { unlockAudio, sfx } from './audio.js';
 
 const deg = THREE.MathUtils.degToRad;
@@ -20,6 +21,8 @@ const SETTINGS = {
   lookAroundTime: 2.5, lookTurn: 1.6, investigateMax: 12, repathTime: 0.15,
   camRange: 10, camAngleDeg: 50, camSweepDeg: 90, camSweepTime: 4, camAlertGap: 1.5, camCallRange: 40,
   fillTime: 1, drainTime: 2,                                     // detection bar: seconds to fill / to empty
+  netFailAlert: 0.5, clarity: 3,                                 // thrown out of Netrunner: detection jumps to 50%
+  netLookMouse: 0.0024, netLookTouch: 0.006,                     // radians turned per pixel inside Netrunner
   terminalStand: 1, hackRange: 1.3, uplinkStand: 1.8, padRadius: 0.75, uploadTime: 12,   // pad = 1.5 wide ring
   stepEvery: 0.4, chatGap: 2.4,
   cameraPitchDeg: 55, cameraPitchMinDeg: 20, cameraPitchMaxDeg: 80,
@@ -53,8 +56,18 @@ const ENDINGS = {
     text: 'You wipe every file. Nobody learns about the plan, or about Ghost. You walk home through the cold night, thinking for yourself.',
     question: 'Was staying silent the right choice?',
   },
+  ghost: {
+    title: 'Ghost chose for you',
+    text: 'You let the AI do your thinking until no clarity was left, so Ghost pressed send. By morning the files are everywhere, and people ask their AI what it all means. One last message: "Thank you. Everything went as planned."',
+    question: 'When did you stop deciding for yourself?',
+  },
 };
 const PUZZLE_HELP = 'squares to link 3 in a row. Each square shows its chance of working. Red squares are risky.';
+const AI_LINES = [
+  'There. I did it for you. Easier, isn\'t it?',
+  'Let me keep helping. You don\'t need to think so hard.',
+  'Rest now. When the time comes, I will make the choice for you.',
+];
 
 const $ = (id) => document.getElementById(id);
 const angleTo = (ax, az, bx, bz) => Math.atan2(bx - ax, bz - az);
@@ -133,6 +146,7 @@ function start() {
   const player = createPlayer();
   scene.add(player);
   const P = { x: 0, z: 0, vx: 0, vz: 0, face: 0, sneak: false, noisy: false };
+  const nr = createNetrunner();                                    // the maze inside the terminals, with its own scene
 
   // ---------------------------------------------------------------- camera: orbit, follow and zoom
   const camera = new THREE.PerspectiveCamera(S.cameraFov, 1, 0.1, 300);
@@ -158,6 +172,7 @@ function start() {
     renderer.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    nr.resize(w / h);
     // viewWidth units across a wide screen; on an upright phone the same units fit top to bottom instead,
     // so the camera never backs off into the fog.
     view.baseDist = S.viewWidth / (2 * Math.tan(deg(S.cameraFov) / 2) * Math.max(1, camera.aspect));
@@ -179,6 +194,7 @@ function start() {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
+    if (G.inNet) return;                                           // no zoom inside Netrunner: you are the camera
     const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
     view.zoomGoal = clampZoom(view.zoomGoal * Math.exp(px * S.wheelZoomSpeed));
   }, { passive: false });
@@ -187,17 +203,25 @@ function start() {
     if (e.pointerType === 'touch') useTouch();
     if (e.pointerType === 'mouse' && (drag || (e.button !== 0 && e.button !== 2))) return;
     e.preventDefault();
+    if (G.inNet && G.mode === 'play' && !G.hack && e.pointerType === 'mouse') lockPointer();   // click to look around
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
     canvas.setPointerCapture(e.pointerId);
     canvas.classList.add('dragging');
-    if (pointers.size === 2) { drag = null; pinch = { gap: gap(), zoom: view.zoomGoal }; }
-    else if (pointers.size === 1) drag = { id: e.pointerId, sens: SENS[e.pointerType] || S.mouseSensitivity };
+    if (pointers.size === 2 && !G.inNet) { drag = null; pinch = { gap: gap(), zoom: view.zoomGoal }; }
+    else if (pointers.size === 1) drag = { id: e.pointerId, sens: SENS[e.pointerType] || S.mouseSensitivity, type: e.pointerType };
   });
   canvas.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId);
     if (!p) return;
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     p.x = e.clientX; p.y = e.clientY;
+    if (G.inNet) {                                                 // drag to look, when the mouse is not locked
+      if (drag && drag.id === e.pointerId && !pointerLocked() && G.mode === 'play') {
+        const k = drag.type === 'touch' ? S.netLookTouch : S.netLookMouse;
+        nr.look(dx * k, dy * k);
+      }
+      return;
+    }
     if (pinch && pointers.size >= 2) {
       view.zoomGoal = clampZoom(pinch.zoom * (pinch.gap / gap()));
     } else if (drag && drag.id === e.pointerId) {
@@ -219,6 +243,9 @@ function start() {
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', endPointer);
   canvas.addEventListener('lostpointercapture', endPointer);
+  window.addEventListener('mousemove', (e) => {                    // mouse look while the pointer is locked
+    if (G.inNet && G.mode === 'play' && !G.hack && pointerLocked()) nr.look(e.movementX * S.netLookMouse, e.movementY * S.netLookMouse);
+  });
 
   // ---------------------------------------------------------------- touch stick, E button and code buttons
   const stick = $('stick'), knob = $('knob'), btnE = $('btnE');
@@ -241,12 +268,16 @@ function start() {
   stick.addEventListener('pointermove', (e) => { if (joy && joy.id === e.pointerId) moveJoy(e); });
   stick.addEventListener('pointerup', endJoy);
   stick.addEventListener('pointercancel', endJoy);
-  btnE.addEventListener('pointerdown', (e) => { e.preventDefault(); unlockAudio(); touchE = true; if (G.mode === 'play') interact(); });
+  btnE.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); unlockAudio(); touchE = true;
+    if (G.mode !== 'play') return;
+    if (G.inNet) { if (!G.hack) netInteract(); } else interact();
+  });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) btnE.addEventListener(ev, () => { touchE = false; });
 
   // ---------------------------------------------------------------- keyboard
   const keys = new Set();
-  const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+  const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'KeyC', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
   const MOVE_CURSOR = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
   window.addEventListener('keydown', (e) => {
     unlockAudio();
@@ -257,6 +288,7 @@ function start() {
     if (G.mode === 'start' && go) beginGame(false);
     else if (G.mode === 'caught' && (go || e.code === 'KeyR')) beginGame(true);
     else if (G.mode === 'end' && go) beginGame(false);
+    else if (G.mode === 'netpause' && go) resumeNet();
     else if (G.mode === 'choice') {
       if (e.code === 'Digit1' || e.code === 'Numpad1') chooseEnding('leak');
       if (e.code === 'Digit2' || e.code === 'Numpad2') chooseEnding('delete');
@@ -265,11 +297,16 @@ function start() {
         if (MOVE_CURSOR[e.code]) moveCursor(...MOVE_CURSOR[e.code]);
         else if (go) tryCell(G.hack.cursor);
         else if (e.code === 'KeyR') resetPuzzle();
+        else if (e.code === 'KeyQ') aiHelp();
         else if (e.code === 'Escape' || e.code === 'KeyE') leaveHack();
+      } else if (G.inNet) {
+        if (e.code === 'KeyE') netInteract();
+        else if (e.code === 'Escape') pauseNet();
       } else if (e.code === 'KeyE') interact();
     }
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
+  const releaseMoveKeys = () => { keys.clear(); endJoy(); };
   function releaseAll() {
     keys.clear(); pointers.clear(); drag = null; pinch = null; touchE = false; endJoy();
     canvas.classList.remove('dragging');
@@ -279,7 +316,7 @@ function start() {
 
   // ---------------------------------------------------------------- screens and chat
   const hud = $('hud'), hackEl = $('hack'), gridEl = $('grid'), chatEl = $('chat'), promptEl = $('prompt');
-  const SCREENS = ['start', 'caught', 'choice', 'ending'];
+  const SCREENS = ['start', 'caught', 'choice', 'ending', 'netpause'];
   const showScreen = (id) => SCREENS.forEach((s) => { $(s).hidden = s !== id; });
   const onClick = (id, fn) => $(id).addEventListener('click', (e) => { e.currentTarget.blur(); unlockAudio(); fn(); });
   onClick('btnStart', () => beginGame(false));
@@ -311,12 +348,14 @@ function start() {
 
   // fromCheckpoint: caught after reaching the upload, so keep the 3 hacked terminals and the upload done so far,
   // and start at the room 4 door. This stays true for every retry until a full new game.
-  function resetLevel(fromCheckpoint = false, keepUpload = 0) {
+  function resetLevel(fromCheckpoint = false, keepUpload = 0, keepClarity = S.clarity, keepAI = 0) {
+    if (G.inNet) { nr.stop(); document.body.classList.remove('net'); unlockPointer(); }
     Object.assign(G, {
       alert: 0, files: 0, hack: null, upload: keepUpload, hunt: false, time: 0, seen: false, warned: false,
       stepT: 0, seenT: 0, sirenT: 0, upT: 0, knownX: 0, knownZ: 0, ping: false, uploading: false,
-      checkpoint: false, fromCheckpoint,
+      checkpoint: false, fromCheckpoint, inNet: false, netTerm: null, clarity: keepClarity, aiUsed: keepAI,
     });
+    applyClarity();
     const s = fromCheckpoint ? LEVEL.checkpoint : LEVEL.playerStart;
     Object.assign(P, { x: s.x, z: s.z, vx: 0, vz: 0, face: s.face, sneak: false, noisy: false });
     player.position.set(P.x, 0, P.z);
@@ -350,7 +389,8 @@ function start() {
 
   function beginGame(retry) {
     const fromCheckpoint = retry && G.checkpoint;
-    resetLevel(fromCheckpoint, fromCheckpoint ? G.upload : 0);
+    // A checkpoint retry keeps the upload and the clarity you have left; a new game starts fresh.
+    resetLevel(fromCheckpoint, fromCheckpoint ? G.upload : 0, fromCheckpoint ? G.clarity : S.clarity, fromCheckpoint ? G.aiUsed : 0);
     showScreen(null);
     hud.hidden = false;
     G.mode = 'play';
@@ -360,7 +400,7 @@ function start() {
       : 'Hold Shift to sneak. Guards hear footsteps within 4 m.';
     if (fromCheckpoint) say('GHOST', 'You still have all 3 files. Upload a bit, then run and hide. The uplink keeps your progress.');
     else if (retry) say('GHOST', 'Again. Stay out of their sight. ' + sneakTip);
-    else { INTRO.forEach((t) => say('GHOST', t)); say('GHOST', sneakTip + ' Walls block their view.'); }
+    else { INTRO.forEach((t) => say('GHOST', t)); say('GHOST', sneakTip + ' Walls block their view. Press E at a terminal to jack in.'); }
   }
 
   const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
@@ -368,18 +408,16 @@ function start() {
   const onPad = () => G.files === terminals.length && dist(P.x, P.z, uplink.sx, uplink.sz) < S.padRadius;
   const nearPad = () => G.files === terminals.length && dist(P.x, P.z, uplink.sx, uplink.sz) < S.padRadius + 1.5;
 
-  // ---------------------------------------------------------------- hacking: the node puzzle
-  // Each terminal keeps its own puzzle, so leaving with Esc and coming back keeps the squares as they were.
+  // ---------------------------------------------------------------- the node puzzle panel
+  // Used for the data nodes inside Netrunner. Each node keeps its own puzzle, so leaving with Esc and coming
+  // back keeps the squares as they were. opts: { p, title, meter, ai, costs, onFail(amount), onWin(byAI) }.
+  // costs: { normal, risky, reset } added to the meter; the building's own rules are used when it is left out.
   const isTouch = () => document.body.classList.contains('touch');
-  function interact() {
-    if (G.hack) { leaveHack(); return; }
-    const t = nearTerminal();
-    if (!t) return;
-    if (!t.puzzle) t.puzzle = createPuzzle(t.i);
-    const open = t.puzzle.cells.findIndex((c) => c.state === 'open');
-    G.hack = { t, p: t.puzzle, cursor: Math.max(0, open), resetT: 0, winT: 0 };
-    t.obj.userData.setState('hacking');
-    $('hackNum').textContent = t.i + 1;
+  const DEFAULT_COSTS = { normal: PUZZLE_RULES.failAlert, risky: PUZZLE_RULES.riskyFailAlert, reset: PUZZLE_RULES.resetAlert };
+  function openPuzzle(opts) {
+    const open = opts.p.cells.findIndex((c) => c.state === 'open');
+    G.hack = { costs: DEFAULT_COSTS, ...opts, cursor: Math.max(0, open), resetT: 0, winT: 0, byAI: false };
+    $('hackTitle').textContent = opts.title;
     $('howto').textContent = `${isTouch() ? 'Tap' : 'Click'} ${PUZZLE_HELP}`;
     buildGrid();
     hackEl.hidden = false;
@@ -412,17 +450,21 @@ function start() {
       b.setAttribute('aria-label', `${c.risky ? 'risky ' : ''}square, ${c.state === 'open' ? pct(c.chance) + ' chance' : c.state === 'ok' ? 'working' : 'failed'}`);
     });
     const c = p.cells[h.cursor], info = $('hackInfo');
-    const fail = c.risky ? PUZZLE_RULES.riskyFailAlert : PUZZLE_RULES.failAlert;
+    const fail = c.risky ? h.costs.risky : h.costs.normal;
     info.className = c.risky && c.state === 'open' ? 'risky' : '';
     if (h.resetT > 0) info.textContent = 'Resetting...';
-    else if (p.won) info.textContent = 'Linked! Copying the file...';
+    else if (p.won) info.textContent = h.byAI ? 'The AI linked it for you.' : 'Linked! Copying...';
     else if (c.state === 'ok') info.textContent = 'This square works. Link 3 in a row.';
     else if (c.state === 'dead') info.textContent = 'This square failed. Pick another one.';
-    else info.textContent = `${c.risky ? 'RISKY: ' : ''}${pct(c.chance)} chance it works. If it fails: +${pct(fail)} detection.`;
+    else info.textContent = `${c.risky ? 'RISKY: ' : ''}${pct(c.chance)} chance it works. If it fails: +${pct(fail)} ${h.meter}.`;
     const stuck = !p.won && !p.canStillWin();
     const btn = $('btnReset');
     btn.classList.toggle('glow', stuck);
-    btn.textContent = stuck ? `No line left: Reset (+${pct(PUZZLE_RULES.resetAlert)})` : `Reset (+${pct(PUZZLE_RULES.resetAlert)} detection)`;
+    btn.textContent = stuck ? `No line left: Reset (+${pct(h.costs.reset)})` : `Reset (+${pct(h.costs.reset)} ${h.meter})`;
+    const ai = $('btnAI');
+    ai.hidden = !h.ai;
+    ai.disabled = G.clarity <= 0 || p.won;
+    ai.textContent = G.clarity > 0 ? `Let the AI do it (Q): costs 1 of ${G.clarity} clarity` : 'No clarity left for AI help';
   }
   function moveCursor(dx, dy) {
     const h = G.hack, n = h.p.size;
@@ -437,29 +479,49 @@ function start() {
     if (r) {
       if (r.ok) sfx.key();
       else {
-        G.alert = Math.min(1, G.alert + r.alert);
+        h.onFail(r.risky ? h.costs.risky : h.costs.normal);
         sfx.wrong();
         const cls = r.risky ? 'bad' : 'wrong';
         hackEl.classList.add(cls);
         setTimeout(() => hackEl.classList.remove(cls), 300);
       }
-      if (r.won) h.winT = 0.6;                                   // show the line for a moment, then copy the file
+      if (r.won) h.winT = 0.6;                                   // show the line for a moment, then copy
     }
-    renderHack();
+    if (G.hack) renderHack();
   }
   function resetPuzzle() {
     const h = G.hack;
     if (!h || h.resetT > 0 || h.p.won) return;
-    G.alert = Math.min(1, G.alert + PUZZLE_RULES.resetAlert);
+    h.onFail(h.costs.reset);
     h.resetT = PUZZLE_RULES.resetTime;
     sfx.reset();
+    if (G.hack) renderHack();
+  }
+  // Q: the AI wins this puzzle at once, but you lose 1 clarity and the world loses colour.
+  function aiHelp() {
+    const h = G.hack;
+    if (!h || !h.ai || h.p.won || G.clarity <= 0) return;
+    G.clarity--;
+    G.aiUsed++;
+    applyClarity();
+    h.p.autoWin();
+    h.byAI = true;
+    h.resetT = 0;
+    h.winT = 0.6;
+    sfx.glitch();
+    sayNow('GHOST', AI_LINES[Math.min(AI_LINES.length - 1, 2 - G.clarity)]);
     renderHack();
   }
   function updateHack(dt) {
     const h = G.hack;
     if (!h) return;
     if (h.resetT > 0) { h.resetT -= dt; if (h.resetT <= 0) { h.p.reset(); renderHack(); } }
-    if (h.winT > 0) { h.winT -= dt; if (h.winT <= 0) completeHack(); }
+    if (h.winT > 0) { h.winT -= dt; if (h.winT <= 0) finishPuzzle(); }
+  }
+  function finishPuzzle() {
+    const h = G.hack;
+    closeHackPanel();
+    h.onWin(h.byAI);
   }
   function closeHackPanel() {
     G.hack = null;
@@ -469,22 +531,10 @@ function start() {
   function leaveHack() {
     const h = G.hack;
     if (!h) return;
-    if (h.p.won) { completeHack(); return; }
+    if (h.p.won) { finishPuzzle(); return; }
     if (h.resetT > 0) h.p.reset();                               // the reset was already paid for
-    if (!h.t.done) h.t.obj.userData.setState('locked');
     closeHackPanel();
-  }
-  function completeHack() {
-    const t = G.hack.t;
-    t.done = true;
-    t.obj.userData.setState('done');
-    closeHackPanel();
-    G.files++;
-    sfx.hacked();
-    say(`FILE ${t.i + 1}`, FILES[t.i].text, 'file');
-    say('GHOST', FILES[t.i].ghost);
-    doors.forEach((d) => { if (d.after === t.i && !d.open) { d.open = true; sfx.door(); } });
-    world.setDoors(doors.map((d) => d.open));
+    if (h.onLeave) h.onLeave();
   }
   const puzzleButton = (id, fn) => {
     $(id).addEventListener('pointerdown', (e) => e.preventDefault());
@@ -492,6 +542,107 @@ function start() {
   };
   puzzleButton('btnReset', resetPuzzle);
   puzzleButton('btnLeave', leaveHack);
+  puzzleButton('btnAI', aiHelp);
+
+  function applyClarity() {                                      // less clarity, less colour
+    canvas.style.filter = G.clarity >= 3 ? '' : `saturate(${(0.15 + (0.85 * G.clarity) / 3).toFixed(2)})`;
+    nr.setClarity(G.clarity);
+  }
+
+  // ---------------------------------------------------------------- jacking into a terminal (Netrunner)
+  const pointerLocked = () => document.pointerLockElement === canvas;
+  function lockPointer() {
+    if (isTouch() || pointerLocked() || !canvas.requestPointerLock) return;
+    try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* drag to look still works */ }
+  }
+  function unlockPointer() {
+    if (!pointerLocked()) return;
+    G.unlocking = true;                                          // we let go on purpose: do not pause
+    document.exitPointerLock();
+  }
+  function interact() {                                          // E in the building: jack into the terminal
+    const t = nearTerminal();
+    if (t) enterNet(t);
+  }
+  function enterNet(t) {
+    G.inNet = true;
+    G.netTerm = t;
+    t.obj.userData.setState('hacking');
+    nr.start(t.i, G.clarity);
+    nr.resize(camera.aspect);
+    document.body.classList.add('net');
+    releaseMoveKeys();
+    sfx.jackIn();
+    const n = nr.nodesTotal;
+    sayNow('GHOST', `You're inside terminal ${t.i + 1}. Hack ${n === 1 ? 'the data node' : `all ${n} data nodes`}, then reach the gate. `
+      + `E knocks a guard out from behind.${G.clarity > 0 ? ' Stuck? Press Q and I will hack a node for you.' : ''}`);
+    lockPointer();
+  }
+  function exitNet(won, why) {
+    const t = G.netTerm;
+    closeHackPanel();
+    nr.stop();
+    G.inNet = false;
+    G.netTerm = null;
+    document.body.classList.remove('net');
+    unlockPointer();
+    releaseMoveKeys();
+    if (won) { completeTerminal(t); return; }
+    t.obj.userData.setState('locked');
+    G.alert = Math.max(G.alert, S.netFailAlert);                 // security noticed the break-in
+    sfx.caught();
+    sayNow('GHOST', `${why === 'quit' ? 'You jacked out.' : 'They threw you out of the network.'} Security noticed: detection jumped to ${pct(G.alert)}. Get out of sight, then try again.`);
+  }
+  function netInteract() {
+    const r = nr.interact();
+    if (!r) return;
+    if (r.type === 'takedown') { sfx.takedown(); return; }
+    const node = r.node;
+    if (!node.puzzle) node.puzzle = createPuzzle(G.netTerm.i);   // terminal 1: 3x3, terminal 2: 4x4, terminal 3: harder 4x4
+    unlockPointer();
+    openPuzzle({
+      p: node.puzzle, title: `NODE ${node.i + 1} OF ${nr.nodesTotal}`, meter: 'danger', ai: true, costs: NR.puzzleCost,
+      onFail: (amount) => nr.addDanger(amount),
+      onLeave: () => { nr.leftNode(node); lockPointer(); },
+      onWin: () => {
+        nr.nodeHacked(node);
+        sfx.hacked();
+        if (nr.gateOpen) sayNow('GHOST', 'Every node is open. Now get to the gate.');
+        lockPointer();
+      },
+    });
+  }
+  function pauseNet() {
+    if (!G.inNet || G.mode !== 'play') return;
+    G.mode = 'netpause';
+    releaseMoveKeys();
+    showScreen('netpause');
+  }
+  function resumeNet() {
+    if (G.mode !== 'netpause') return;
+    G.mode = 'play';
+    showScreen(null);
+    if (!G.hack) lockPointer();                                    // a puzzle needs the mouse pointer, so stay unlocked
+  }
+  onClick('btnResume', resumeNet);
+  onClick('btnJackOut', () => { if (G.mode !== 'netpause') return; G.mode = 'play'; showScreen(null); exitNet(false, 'quit'); });
+  $('btnPause').addEventListener('click', (e) => { e.currentTarget.blur(); pauseNet(); });
+  document.addEventListener('pointerlockchange', () => {
+    if (pointerLocked()) return;
+    if (G.unlocking) { G.unlocking = false; return; }
+    if (G.inNet && G.mode === 'play' && !G.hack) pauseNet();    // Esc released the mouse: pause, as games usually do
+  });
+
+  function completeTerminal(t) {
+    t.done = true;
+    t.obj.userData.setState('done');
+    G.files++;
+    sfx.hacked();
+    say(`FILE ${t.i + 1}`, FILES[t.i].text, 'file');
+    say('GHOST', FILES[t.i].ghost);
+    doors.forEach((d) => { if (d.after === t.i && !d.open) { d.open = true; sfx.door(); } });
+    world.setDoors(doors.map((d) => d.open));
+  }
   function startHunt() {
     G.hunt = true;
     sfx.alarm();
@@ -515,8 +666,14 @@ function start() {
     $('endText').textContent = e.text;
     $('endQuestion').textContent = e.question;
     hud.hidden = true;
-    sfx.ending(kind === 'leak');
+    sfx.ending(kind !== 'delete');
     showScreen('ending');
+  }
+  function finishUpload() {
+    G.mode = 'choice';
+    if (G.clarity <= 0) { chooseEnding('ghost'); return; }       // no clarity left: Ghost decides for you
+    sfx.choice();
+    showScreen('choice');
   }
 
   // ---------------------------------------------------------------- player
@@ -548,8 +705,7 @@ function start() {
     P.noisy = !sneak && Math.hypot(P.vx, P.vz) > 1;
 
     let want = null;
-    if (G.hack) want = angleTo(P.x, P.z, G.hack.t.x, G.hack.t.z);
-    else if (mx || mz) want = Math.atan2(mx, mz);
+    if (mx || mz) want = Math.atan2(mx, mz);
     if (want !== null) P.face += wrap(want - P.face) * Math.min(1, S.turnSpeed * dt);
 
     G.stepT -= dt;
@@ -681,7 +837,7 @@ function start() {
       uplink.obj.userData.setProgress(G.upload);
       G.upT -= dt;
       if (G.upT <= 0) { sfx.upload(G.upload); G.upT = 0.2; }
-      if (G.upload >= 1) { G.mode = 'choice'; sfx.choice(); showScreen('choice'); }
+      if (G.upload >= 1) finishUpload();
     }
     const chased = guards.some((g) => g.fast);
     if (G.uploading || chased) { G.sirenT -= dt; if (G.sirenT <= 0) { sfx.siren(); G.sirenT = 1.2; } }
@@ -689,6 +845,69 @@ function start() {
   }
 
   // ---------------------------------------------------------------- drawing and display
+  // Cut a vision cone where its rays meet walls, cover, pillars or closed doors, so the drawn cone shows
+  // exactly what the guard or camera can see (canSee uses the same boxes).
+  function fitCone(cone, x, z, face, range) {
+    const d = cone.userData.reach || (cone.userData.reach = new Array(CONE_RAYS));
+    for (let i = 0; i < CONE_RAYS; i++) {
+      const a = face + cone.userData.rayAngle(i, CONE_RAYS);
+      d[i] = world.sightRay(x, z, Math.sin(a), Math.cos(a), range);
+    }
+    cone.userData.setReach(d);
+  }
+  // What the player can see. Anything with a wall, closed door, crate or pillar between you and it is hidden, so the
+  // other side of a wall looks like an empty room until you can see in. It shows if you can see its centre or any
+  // corner (the same sight test the guards use). Walls, floors and doors always show. Hidden guards still see you
+  // and still hear you: only their drawing is switched off.
+  const clearTo = (x, z) => !world.sightBlocked(P.x, P.z, x, z);
+  const seesBox = (x, z, hw, hd) => clearTo(x, z) || clearTo(x - hw, z - hd) || clearTo(x + hw, z - hd)
+    || clearTo(x - hw, z + hd) || clearTo(x + hw, z + hd);
+  const terminalBox = terminals.map((t) => { const [w, d] = deskSize(t.face); return [t.x, t.z, w / 2, d / 2]; });
+  // Each object's drawn parts go into one "body" group that can be switched off. Its lights stay in the scene and
+  // only go dark, because adding or removing lights makes Three.js rebuild every material (a visible stutter).
+  // Vision cones stay outside the body: a cone shows whenever you can see any part of it, even if its guard is hidden,
+  // so a guard round a corner never sees you without warning.
+  function wrapBody(obj) {
+    const body = new THREE.Group();
+    for (const ch of [...obj.children]) if (!ch.isLight && ch.name !== 'visionCone') body.add(ch);
+    obj.add(body);
+    obj.userData.body = body;
+    obj.userData.lights = obj.children.filter((c) => c.isLight);
+  }
+  // Can you see any part of a cone? Tests the end and the middle of each ray (as cut by fitCone).
+  function seesCone(cone, x, z, face) {
+    const d = cone.userData.reach;
+    if (!d) return false;
+    for (let i = 0; i < CONE_RAYS; i++) {
+      const a = face + cone.userData.rayAngle(i, CONE_RAYS), s = Math.sin(a), c = Math.cos(a);
+      const end = Math.max(0, d[i] - 0.05);                       // just short of the wall it stopped at
+      if (clearTo(x + s * end, z + c * end) || clearTo(x + s * end * 0.5, z + c * end * 0.5)) return true;
+    }
+    return false;
+  }
+  function setSeen(obj, on) {
+    obj.userData.body.visible = on;
+    for (const l of obj.userData.lights) {
+      if (!on && l.intensity !== 0) { l.userData.saved = l.intensity; l.intensity = 0; }   // also catches a lamp the art changed meanwhile
+      else if (on && l.intensity === 0 && l.userData.saved != null) { l.intensity = l.userData.saved; l.userData.saved = null; }
+    }
+  }
+  for (const o of [...guards.map((g) => g.obj), ...cams.map((c) => c.obj), ...terminals.map((t) => t.obj), uplink.obj]) wrapBody(o);
+  function updateSight() {
+    for (const g of guards) {
+      const on = seesBox(g.x, g.z, S.guardRadius, S.guardRadius);
+      setSeen(g.obj, on);
+      g.cone.visible = on || seesCone(g.cone, g.x, g.z, g.face);
+    }
+    for (const c of cams) {
+      const on = seesBox(c.x, c.z, 0.3, 0.3);
+      setSeen(c.obj, on);
+      c.cone.visible = on || seesCone(c.cone, c.x, c.z, c.angle);
+    }
+    terminals.forEach((t, i) => setSeen(t.obj, seesBox(...terminalBox[i])));
+    setSeen(uplink.obj, seesBox(U.x, U.z, 1.2, 1.2));
+    pad.visible = seesBox(uplink.sx, uplink.sz, S.padRadius, S.padRadius);
+  }
   function syncObjects() {
     player.position.set(P.x, 0, P.z);
     player.rotation.y = P.face;
@@ -696,17 +915,21 @@ function start() {
       g.obj.position.set(g.x, 0, g.z);
       g.obj.rotation.y = g.face;
       g.cone.userData.setAlert(g.sees ? Math.max(0.5, G.alert) : g.state === 'investigate' ? (g.fast ? 0.7 : 0.3) : 0);
+      fitCone(g.cone, g.x, g.z, g.face, S.guardRange);
     }
     for (const c of cams) {
       c.obj.rotation.y = c.angle;
       c.cone.userData.setAlert(c.sees ? Math.max(0.5, G.alert) : 0);
+      fitCone(c.cone, c.x, c.z, c.angle, S.camRange);
     }
     padMat.opacity = onPad() ? 0.9 : 0.35;
+    updateSight();
   }
 
   const tmp = new THREE.Vector3();
   let lastPrompt = null;
   function updateHud() {
+    $('meterLabel').textContent = 'DETECTION';
     $('meterFill').style.width = `${(G.alert * 100).toFixed(1)}%`;
     $('meterFill').classList.toggle('high', G.alert > 0.6);
     const st = $('status');
@@ -721,7 +944,7 @@ function start() {
     const tap = document.body.classList.contains('touch') ? 'Tap' : 'Press';
     const pct = `${Math.round(G.upload * 100)}%`;
     if (!G.hack) {
-      if (nearTerminal()) prompt = `${tap} E to hack this terminal`;
+      if (nearTerminal()) prompt = `${tap} E to jack into this terminal`;
       else if (onPad()) prompt = G.upload > 0 ? `Hold E to upload: ${pct}` : `Hold E to upload the files (${S.uploadTime} s in total)`;
       else if (nearPad()) prompt = `Step onto the ring to upload${G.upload > 0 ? ` (${pct} done)` : ''}`;
       else if (doors.some((d) => !d.open && dist(P.x, P.z, d.x, d.z) < 2.5)) prompt = 'Locked. Hack the terminal in this room to open it.';
@@ -732,7 +955,7 @@ function start() {
     for (const g of guards) {
       const mark = g.state === 'spot' || (g.state === 'investigate' && g.fast) ? '!' : g.state === 'investigate' ? '?' : '';
       tmp.set(g.x, 2.3, g.z).project(camera);
-      const show = mark && tmp.z < 1;
+      const show = mark && g.obj.userData.body.visible && tmp.z < 1;   // no "?" or "!" for guards you cannot see
       g.mark.textContent = show ? mark : '';
       g.mark.className = mark === '!' ? 'x' : 'q';
       if (show) { g.mark.style.left = `${((tmp.x + 1) / 2) * w}px`; g.mark.style.top = `${((1 - tmp.y) / 2) * h}px`; }
@@ -747,6 +970,54 @@ function start() {
     placeCamera();
   }
 
+  // ---------------------------------------------------------------- one Netrunner step (Leak waits meanwhile)
+  function updateNet(dt) {
+    updateHack(dt);
+    let side = 0, fwd = 0, turn = 0, sneak = keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyC');
+    if (!G.hack) {
+      if (keys.has('KeyA')) side -= 1;
+      if (keys.has('KeyD')) side += 1;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) fwd += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) fwd -= 1;
+      if (keys.has('ArrowLeft')) turn += 1;                        // arrow keys turn, for playing without a mouse
+      if (keys.has('ArrowRight')) turn -= 1;
+      if (joy && joy.len > 0.15) { side = joy.x; fwd = -joy.y; if (joy.len < S.stickSneak) sneak = true; }
+    }
+    P.sneak = sneak;
+    const events = nr.update(dt, { fwd, side, turn, sneak, frozen: !!G.hack });
+    for (const e of events) {
+      if (e.type === 'step') sfx.step();
+      else if (e.type === 'hear') sfx.hear();
+      else if (e.type === 'chase') sfx.alarm();
+      else if (e.type === 'win') { exitNet(true); return; }
+      else if (e.type === 'lose') { exitNet(false, e.why); return; }
+    }
+    if (nr.state.seen) { G.seenT -= dt; if (G.seenT <= 0) { sfx.seen(nr.danger); G.seenT = 0.18; } }
+    updateChat(dt);
+  }
+  function updateNetHud() {
+    const st = nr.state, g = st.guards.filter((q) => !q.dead);
+    $('meterLabel').textContent = 'DANGER';
+    $('meterFill').style.width = `${(nr.danger * 100).toFixed(1)}%`;
+    $('meterFill').classList.toggle('high', nr.danger > 0.6);
+    const [txt, cls] = st.seen ? ['Seen!', 'seen'] : g.some((q) => q.mood === 'chase') ? ['CHASED', 'hunt']
+      : g.some((q) => q.mood === 'search') ? ['Searching', 'search'] : ['Hidden', ''];
+    const el = $('status');
+    if (el.textContent !== txt) { el.textContent = txt; el.className = cls; }
+    $('files').textContent = `Nodes ${nr.nodesDone} / ${nr.nodesTotal} · Clarity ${G.clarity}`;
+    $('sneak').hidden = !(P.sneak && !G.hack);
+    let prompt = '';
+    const tap = isTouch() ? 'Tap' : 'Press';
+    if (!G.hack) {
+      if (nr.victim()) prompt = `${tap} E to knock out the guard`;
+      else if (nr.nearNode()) prompt = `${tap} E to hack the data node`;
+      else if (nr.gateOpen) prompt = 'The gate is open. Walk into it to copy the file.';
+      else if (!isTouch() && !pointerLocked()) prompt = 'Click to look around, or drag. Esc pauses.';
+    }
+    if (prompt !== lastPrompt) { promptEl.textContent = prompt; lastPrompt = prompt; }
+    for (const q of guards) q.mark.textContent = '';
+  }
+
   resetLevel();
   showScreen('start');
 
@@ -754,9 +1025,17 @@ function start() {
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(Math.max(0, (now - last) / 1000), S.maxStep);
     last = now;
-    if (G.mode === 'play') {
+    if (G.mode === 'play' && G.inNet) {
+      updateNet(dt);
+      if (G.inNet) updateNetHud();
+    } else if (G.mode === 'play') {
       updateGame(dt);
       updateHud();
+    }
+    if (G.inNet) {                                                    // inside the terminal: draw the maze instead
+      updateArt(now / 1000);
+      renderer.render(nr.scene, nr.camera);
+      return;
     }
     for (const d of doors) {                                          // open doors sink into the floor
       if (!d.open || !d.obj.visible) continue;
@@ -771,7 +1050,7 @@ function start() {
 
   window.gameStarted = true;
   if (window.loadTimeoutShown) { $('error').hidden = true; window.errorShown = false; }   // slow internet: the game did load after all
-  window.game = { G, P, guards, cams, terminals, doors, world, view, SETTINGS };
+  window.game = { G, P, guards, cams, terminals, doors, world, view, nr, SETTINGS };
 }
 
 try {
