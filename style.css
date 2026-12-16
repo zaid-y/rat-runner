@@ -1,0 +1,56 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #1c1f24;
+  font-family: system-ui, sans-serif;
+  color: #eee;
+}
+
+canvas {
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+
+canvas.dragging {
+  cursor: grabbing;
+}
+
+#hint {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90vw;
+  text-align: center;
+  padding: 6px 14px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  font-size: 15px;
+  pointer-events: none;
+  user-select: none;
+}
+
+#error {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #1c1f24;
+  text-align: center;
+  z-index: 10;
+}
+
+#error[hidden] {
+  display: none;
+}
+
+#error p {
+  max-width: 520px;
+  line-height: 1.5;
+}
