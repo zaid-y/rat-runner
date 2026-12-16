@@ -1,4 +1,4 @@
-// Leak: the school map (test version, open it with ?map=school). Front yard and ground floor only.
+// Leak: the school, the main map. Front yard and ground floor so far. The older six-room game opens with ?map=building.
 // Pure data in the same shape as LEVEL in level.js, so the same game code, guards and cameras run on it.
 // Layout from the design notes of 17 December 2026, moved so the middle is 0: x = notes x - 25, z = notes z - 26.
 //   z -26 to -18   rooms: Classroom | Staff room | middle stairs (locked) | Computer room | School office | side stairs
@@ -94,7 +94,7 @@ export const SCHOOL = {
   ],
 
   text: {
-    start: 'Test map: the front yard and the ground floor of the school. Get past the gate, take the teacher card from the staff room, then reach the side stairs at the right end of the corridor. If the detection bar fills, you are caught.',
+    start: 'Goal: get into the school at night. Get past the gate, take the teacher card from the staff room, then reach the side stairs at the right end of the corridor. If the detection bar fills, you are caught.',
     intro: [
       'You heard it too, right? The university and the government want everyone hooked on AI. The proof is on a server on the second floor of this school.',
       'The side stairs need a teacher card, and the staff room has one. The camera watches the walkway, so try the bushes by the left wall.',
@@ -105,6 +105,6 @@ export const SCHOOL = {
     retry: ['Again, from the gate. Stay out of their sight.', 'You still have the card. The side stairs are at the right end of the corridor.'],
     caught: ['Security has you. Try again from the school gate.', 'Security has you. You keep the teacher card and start again in the staff room.'],
     exit: 'E to go up the stairs',
-    end: { title: 'You made it upstairs', text: 'That is the end of the test map. The second floor and the server room are not built yet.', question: 'Was it too easy, too hard, or unclear anywhere?' },
+    end: { title: 'You made it upstairs', text: 'The second floor and the server room are not built yet. To play the hacking floors and the endings, choose Six rooms.', question: 'Was it too easy, too hard, or unclear anywhere?' },
   },
 };

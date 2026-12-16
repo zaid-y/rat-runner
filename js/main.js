@@ -13,7 +13,7 @@ import { createNetrunner, NR } from './netrunner.js';
 import { floorForStage } from './floors.js';
 import { unlockAudio, setVolume, sfx } from './audio.js';
 
-const LEVEL = new URLSearchParams(location.search).get('map') === 'school' ? SCHOOL : BUILDING;
+const LEVEL = new URLSearchParams(location.search).get('map') === 'building' ? BUILDING : SCHOOL;   // the school is the main map
 const TEXT = LEVEL.text;                                           // the school's own words; the building has none
 const deg = THREE.MathUtils.degToRad;
 
@@ -341,8 +341,10 @@ function start() {
     $('goal').textContent = TEXT.start;
     $('helpE').textContent = TEXT.keyE;
     for (const el of document.querySelectorAll('.netonly')) el.hidden = true;
-    $('mapLink').href = location.pathname;
-    $('mapLink').textContent = 'Back to the full game';
+  }
+  for (const b of document.querySelectorAll('.mapswitch')) {         // reloads the page with the other map
+    if (!TEXT) b.textContent = 'School';
+    b.addEventListener('click', () => { location.search = TEXT ? '?map=building' : ''; });
   }
   onClick('btnNew', () => beginGame(false));
   onClick('btnHow', () => showScreen('start'));
