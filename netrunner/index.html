@@ -4,119 +4,57 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Netrunner ต้นแบบชั้น 1</title>
-<meta name="claude:search" content="A playable 3D first-person cyberpunk netrunner prototype in Thai. The player sneaks through a black maze of corridors with dense red striped walls and blue line floors and ceilings converging into darkness, breaches three data nodes with a code-sequence puzzle, avoids white guard figures whose vision cones raise a trace meter, and can let an AI helper solve puzzles at the cost of their own clarity. Glitchy red-and-black digital wall look, like a hacking sequence from a cyberpunk game.">
+<meta name="claude:search" content="A playable 3D first-person cyberpunk stealth prototype in Thai with no on-screen HUD. The player sneaks through a black maze with red striped walls, avoids or destroys white guards with a pulse gun or a silent takedown from behind, hacks three data nodes in real time by entering codes that float on the node, and escapes through a gate. The floor turns from blue to red as the player is detected, and an AI helper can solve hacks at the cost of clarity.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#000;--red:#ff1a2e;--blue:#3d5cff;--ink:#f2f2f2;--dim:#ff1a2e33;color-scheme:dark}
+:root{--bg:#000;--red:#ff1a2e;--blue:#3d5cff;--ink:#f2f2f2;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Chakra Petch",system-ui,sans-serif;overflow:hidden}
 canvas{display:block}
 button{font:inherit;cursor:pointer}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
-</head>
-<body>
-<style>
 #fx{position:fixed;inset:0;pointer-events:none;z-index:3;background:repeating-linear-gradient(0deg,#0000 0 2px,#0006 2px 3px);mix-blend-mode:multiply}
 #fx.g{animation:glitch .18s steps(3) 1}
 @keyframes glitch{0%{background-color:#ff1a2e22;transform:translate(6px,0)}50%{background-color:#3d5cff22;transform:translate(-8px,2px)}100%{transform:none}}
 canvas.g{animation:shake .18s steps(3) 1}
 @keyframes shake{0%{transform:translate(-5px,0)}50%{transform:translate(7px,-2px)}100%{transform:none}}
-#hud{position:fixed;inset:0;pointer-events:none;display:none;z-index:2}
-.bars{position:absolute;top:16px;left:16px;width:min(300px,60vw);display:grid;gap:10px}
-.bar span{display:block;font-size:13px;margin-bottom:3px}
-.bar div{height:8px;background:#ffffff12;border:1px solid #ffffff30}
-.bar i{display:block;height:100%;width:0;transition:width .2s}
-#trace i{background:var(--red);box-shadow:0 0 12px var(--red)}
-#cog i{background:var(--blue);box-shadow:0 0 12px var(--blue)}
-#ev{position:absolute;top:16px;right:16px;font-size:22px;font-weight:700;color:var(--ink);text-shadow:0 0 12px var(--red)}
-#ev small{display:block;font-size:13px;font-weight:400;text-align:right}
-#compass{position:absolute;top:18px;left:50%;width:40px;height:40px;margin-left:-20px;display:grid;place-items:center;font-size:26px;color:var(--ink);text-shadow:0 0 10px var(--blue);transition:opacity .4s}
-#cross{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:var(--ink);box-shadow:0 0 8px var(--red)}
-#prompt{position:absolute;left:50%;top:58%;transform:translateX(-50%);padding:8px 16px;background:#000c;border:1px solid var(--red);font-size:17px;display:none}
-#log{position:absolute;left:16px;bottom:16px;width:min(460px,80vw);font-size:15px;display:grid;gap:4px}
-#log p{margin:0;padding:6px 10px;background:#000c;border-left:3px solid var(--red);animation:in .3s}
-#log p.sys{border-color:var(--blue)}
-@keyframes in{from{opacity:0;transform:translateX(-10px)}}
-</style>
-<div id="fx"></div>
-<div id="hud">
-  <div class="bars">
-    <div class="bar" id="trace"><span>ร่องรอย</span><div><i></i></div></div>
-    <div class="bar" id="cog"><span>ความคิดของเรา</span><div><i></i></div></div>
-  </div>
-  <div id="compass"><svg width="30" height="36" viewBox="0 0 30 36"><path d="M15 2 L27 18 H19 V34 H11 V18 H3 Z" fill="#f2f2f2" stroke="#3d5cff" stroke-width="2"/></svg></div>
-  <div id="ev">0 / 3<small>หลักฐาน</small></div>
-  <div id="cross"></div>
-  <div id="prompt">กด E เพื่อเจาะโหนด</div>
-  <div id="log"></div>
-</div>
-
-<style>
-.ov{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at center,#000e 30%,#2a0006f2);padding:20px;z-index:5}
-.card{max-width:640px;width:100%}
-.card h1{font-size:clamp(32px,6vw,52px);line-height:1.05;margin:0 0 12px;color:var(--ink);text-shadow:3px 0 0 var(--red),-3px 0 0 var(--blue)}
+.ov{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at center,#000e 30%,#2a0006f2);padding:20px;z-index:5;overflow:auto}
+.card{max-width:560px;width:100%}
+.card h1{font-size:clamp(32px,6vw,52px);line-height:1.1;margin:0 0 12px;text-shadow:3px 0 0 var(--red),-3px 0 0 var(--blue)}
 .card p{margin:0 0 14px;font-size:17px}
-.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:18px 0 22px;font-size:15px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:14px 0 20px;font-size:15px}
 .keys b{color:var(--red)}
-.go{padding:14px 28px;min-height:44px;background:transparent;color:var(--ink);border:2px solid var(--red);font-size:18px;font-weight:700;box-shadow:0 0 16px #ff1a2e66,inset 0 0 16px #ff1a2e33}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.go,.back{padding:14px 24px;min-height:44px;background:transparent;color:var(--ink);border:2px solid var(--red);font-size:18px;font-weight:700;text-decoration:none}
+.back{border-color:var(--blue);font-weight:400}
 .go:hover,.go:focus-visible{background:var(--red);color:#000;outline:none}
-.back{display:inline-block;margin-left:10px;padding:14px 20px;min-height:44px;color:var(--ink);border:2px solid var(--blue);font-size:18px;text-decoration:none}
 .back:hover,.back:focus-visible{background:var(--blue);outline:none}
-.note{font-size:13px;opacity:.7;margin-top:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+</head>
+<body>
+<div id="fx"></div>
 <div class="ov" id="start">
   <div class="card">
-    <h1>ชั้น 1: เครือข่ายมหาลัย</h1>
-    <p>เราเจาะเข้ามาในระบบของมหาลัยแล้ว ข้างในเป็นทางเดินที่วกวนเหมือนเขาวงกต หาหลักฐาน 3 ชิ้นจากโหนดข้อมูล แล้วออกทางประตูทางออก</p>
-    <p>ยามสีขาวเดินตรวจไปมาตามทางเดิน มันเห็นแค่ข้างหน้า (แสงบนพื้น) และมองทะลุผนังไม่ได้ ถ้าอยู่ในสายตามันนาน ร่องรอยจะเต็มแล้วเราจะโดนจับ</p>
-    <p>ระวัง AI ผู้ช่วย มันช่วยได้จริง แต่ทุกครั้งที่ใช้ เราจะคิดเองได้น้อยลง</p>
+    <h1>ลักลอบเข้าระบบ</h1>
+    <p>แฮกโหนด 3 จุด แล้วหนีออกทางประตู อย่าให้ยามจับได้ พื้นยิ่งแดง ยิ่งใกล้โดนจับ</p>
     <div class="keys">
       <b>WASD</b><span>เดิน</span>
-      <b>เมาส์</b><span>มองรอบ</span>
-      <b>C</b><span>ย่อง (ช้าลง ยามเห็นได้ใกล้ลง)</span>
-      <b>Shift</b><span>วิ่ง (ร่องรอยขึ้นเร็วขึ้น)</span>
-      <b>E</b><span>เจาะโหนด</span>
-      <b>Q</b><span>ให้ AI แก้ปริศนาแทน</span>
+      <b>C</b><span>ย่อง</span>
+      <b>Shift</b><span>วิ่ง (ยามใกล้ๆ ได้ยิน)</span>
+      <b>คลิก / F</b><span>ยิง (เสียงดัง กระสุนน้อย)</span>
+      <b>E</b><span>แฮกโหนด หรือจัดการยามจากด้านหลังแบบเงียบ</span>
+      <b>1-4</b><span>กดรหัสตามลำดับ ตัวที่เป็นสีแดงคือกับดัก รอให้หายแดงก่อน</span>
+      <b>Q</b><span>ให้ AI แฮกแทน แลกกับความคิดของเรา</span>
     </div>
-    <button class="go" id="goBtn">เชื่อมต่อระบบ</button><a class="back" href="../index.html">กลับโลกหลัก</a>
-    <p class="note">ต้นแบบนี้เล่นด้วยคีย์บอร์ดและเมาส์บนคอมพิวเตอร์</p>
+    <div class="row"><button class="go" id="goBtn">เข้าระบบ</button><a class="back" href="../index.html">กลับโลกหลัก</a></div>
   </div>
 </div>
 <div class="ov" id="pause" style="display:none">
-  <div class="card"><h1>หยุดชั่วคราว</h1><p>คลิกเพื่อกลับเข้าระบบ</p><button class="go" id="resumeBtn">กลับเข้าระบบ</button><a class="back" href="../index.html">ออกไปโลกหลัก</a></div>
+  <div class="card"><h1>หยุดชั่วคราว</h1><div class="row"><button class="go" id="resumeBtn">เล่นต่อ</button><a class="back" href="../index.html">ออกไปโลกหลัก</a></div></div>
 </div>
-
-<style>
-#pz{display:none}
-#pz .card{max-width:560px;border:1px solid var(--red);padding:24px;background:#000e;box-shadow:0 0 30px #ff1a2e44}
-#pz h2{margin:0 0 6px;font-size:28px;color:var(--ink)}
-#seq{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 16px}
-#seq span{padding:6px 10px;border:1px solid var(--red);color:var(--red);font-weight:700;font-size:18px;min-width:52px;text-align:center}
-#seq span.done{background:var(--red);color:#000}
-#grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-#grid button{min-height:48px;background:#ffffff08;border:1px solid #3d5cff77;color:var(--ink);font-size:18px;font-weight:600}
-#grid button:hover,#grid button:focus-visible{border-color:var(--ink);background:#3d5cff33;outline:none}
-#grid button.bad{border-color:var(--red);background:#ff1a2e55}
-.row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px;flex-wrap:wrap}
-#timer{font-size:20px;font-weight:700;color:var(--red)}
-#aiBtn{padding:10px 16px;min-height:44px;background:transparent;border:1px solid var(--blue);color:var(--ink)}
-#aiBtn:hover,#aiBtn:focus-visible{background:var(--blue);outline:none}
-#pzMsg{min-height:24px;font-size:15px;margin:0}
-</style>
-<div class="ov" id="pz">
-  <div class="card">
-    <h2 id="pzTitle">เจาะโหนด</h2>
-    <p id="pzMsg">กดรหัสในตารางให้ตรงตามลำดับ กดผิดร่องรอยจะขึ้น</p>
-    <div id="seq"></div>
-    <div id="grid"></div>
-    <div class="row"><span id="timer">20.0</span><button id="aiBtn">ให้ AI แก้ให้ (Q)</button></div>
-  </div>
-</div>
-
 <div class="ov" id="end" style="display:none">
-  <div class="card"><h1 id="endT"></h1><div id="endB"></div><button class="go" onclick="location.reload()">เริ่มใหม่</button><a class="back" href="../index.html">กลับโลกหลัก</a></div>
+  <div class="card"><h1 id="endT"></h1><p id="endB"></p><div class="row"><button class="go" onclick="location.reload()">เริ่มใหม่</button><a class="back" href="../index.html">กลับโลกหลัก</a></div></div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -146,8 +84,8 @@ function lineTex(color,count,cross){
   const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=renderer.capabilities.getMaxAnisotropy();return t;
 }
 const wallTex=lineTex('#ff1a2e',110);wallTex.repeat.set(2,1);
-const floorTex=lineTex('#3d5cff',70);
-const crossTex=lineTex('#3d5cff',34,true);
+const floorTex=lineTex('#fff',70);
+const crossTex=lineTex('#fff',34,true);
 const wallMat=new THREE.MeshBasicMaterial({map:wallTex});
 const flMat=new THREE.MeshBasicMaterial({map:floorTex});
 const crMat=new THREE.MeshBasicMaterial({map:crossTex});
@@ -217,115 +155,240 @@ const gateMat=new THREE.MeshBasicMaterial({color:0xff1a2e});
 const gRing=new THREE.Mesh(new THREE.TorusGeometry(2.7,.12,8,64),gateMat);gRing.position.set(gx,3.2,gz);scene.add(gRing);
 const gFill=new THREE.Mesh(new THREE.CircleGeometry(2.6,48),new THREE.MeshBasicMaterial({color:0xff1a2e,transparent:true,opacity:.15,side:THREE.DoubleSide}));gFill.position.set(gx,3.2,gz);scene.add(gFill);
 
-// guards: white figures pacing a straight corridor, seeing only ahead, blocked by walls
-const VIEW=10,HALF=.5;
+// three lamps over the gate: one lights up for each hacked node
+const lamps=[-1,0,1].map(i=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.16,10,8),new THREE.MeshBasicMaterial({color:0x330308}));m.position.set(gx+i*.7,6.3,gz+.1);scene.add(m);return m});
+
+// --- state ---
+// There is no HUD. The world shows everything: floor colour = trace, saturation = clarity, gun cells = ammo, floor dots = way.
+const S={trace:0,cog:100,ev:0,ai:0,kills:0,alarms:0,ammo:2,mode:'start',yaw:0,pitch:0,keys:{},t:0,glitch:2,seen:false,cool:0,loud:0};
+const MAXAMMO=3,BLUE=new THREE.Color(0x3d5cff),RED=new THREE.Color(0xff1a2e);
+cam.position.set(cx(4),1.7,cz(N-1));
+function glitch(){for(const el of [$('fx'),renderer.domElement]){el.classList.remove('g');void el.offsetWidth;el.classList.add('g')}wallTex.offset.x=Math.random()}
+let ac=null;
+function beep(f,to,len,vol,type='square'){
+  if(!ac)return;
+  const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;
+  o.type=type;o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(to,n+len);
+  g.gain.setValueAtTime(vol,n);g.gain.exponentialRampToValueAtTime(.0001,n+len);
+  o.connect(g).connect(ac.destination);o.start(n);o.stop(n+len);
+}
+
+// --- finding the way through the maze, for guards and for the floor dots ---
+const DIRS=[['N',-1,0],['S',1,0],['W',0,-1],['E',0,1]];
+const toCell=n=>Math.max(0,Math.min(N-1,Math.round(n/C+(N-1)/2)));
+const cellOf=p=>[toCell(p.z),toCell(p.x)];
+function path(from,to){ // cells to walk through after `from`, ending at `to`
+  const key=(r,c)=>r*N+c,next=new Map([[key(...to),null]]),q=[to];
+  for(const [r,c] of q)for(const [d,dr,dc] of DIRS)if(open(r,c,d)&&!next.has(key(r+dr,c+dc))){next.set(key(r+dr,c+dc),[r,c]);q.push([r+dr,c+dc])}
+  const out=[];let p=next.get(key(...from));
+  while(p){out.push(p);p=next.get(key(...p))}
+  return out;
+}
+const inWall=(x,z)=>walls.some(t=>Math.abs(x-t.x)<t.hw&&Math.abs(z-t.z)<t.hd);
+function blocked(ax,az,bx,bz){
+  const n=Math.ceil(Math.hypot(bx-ax,bz-az)/.25);
+  for(let s=1;s<n;s++)if(inWall(ax+(bx-ax)*s/n,az+(bz-az)*s/n))return true;
+  return false;
+}
+
+// --- guards: patrol a corridor, search where they heard something, chase what they see ---
+const VIEW=10,HALF=.5,CHASEVIEW=16;
+const SPEED={patrol:2.2,search:3.6,chase:5.2},LIGHT={patrol:0xffffff,search:0xffb020,chase:0xff1a2e};
 function run(r,c,dr,dc,d){let n=0;while(open(r,c,d)){r+=dr;c+=dc;n++}return [r,c,n]}
 const guards=[[2,4],[4,2],[4,6],[6,5],[1,6],[7,2],[0,2]].map(([r,c],i)=>{
   const [nr,nc,nn]=run(r,c,-1,0,'N'),[sr,sc,sn]=run(r,c,1,0,'S'),[wr,wc,wn]=run(r,c,0,-1,'W'),[er,ec,en]=run(r,c,0,1,'E');
   const ends=nn+sn>=wn+en?[[nr,nc],[sr,sc]]:[[wr,wc],[er,ec]];
-  const g=new THREE.Group();
-  const white=new THREE.MeshBasicMaterial({color:0xffffff});
+  const g=new THREE.Group(),white=new THREE.MeshBasicMaterial({color:0xffffff});
   const body=new THREE.Mesh(new THREE.CylinderGeometry(.18,.28,1.3,8),white);body.position.y=1.05;
   const head=new THREE.Mesh(new THREE.SphereGeometry(.22,12,10),white);head.position.y=1.95;
   const legs=new THREE.Mesh(new THREE.BoxGeometry(.12,.5,.4),white);legs.position.y=.25;
   const visor=new THREE.Mesh(new THREE.BoxGeometry(.1,.06,.34),new THREE.MeshBasicMaterial({color:0xff1a2e}));visor.position.set(.2,1.97,0);
-  const cone=new THREE.Mesh(new THREE.CircleGeometry(VIEW,24,-HALF,HALF*2),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.07,side:THREE.DoubleSide,depthWrite:false}));
+  const cone=new THREE.Mesh(new THREE.CircleGeometry(VIEW,24,-HALF,HALF*2),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.12,side:THREE.DoubleSide,depthWrite:false}));
   cone.rotation.x=-Math.PI/2;cone.position.y=.05;
-  g.add(body,head,legs,visor,cone);scene.add(g);
-  const ax=cx(ends[0][1]),az=cz(ends[0][0]),bx=cx(ends[1][1]),bz=cz(ends[1][0]);
-  const len=Math.hypot(bx-ax,bz-az)||1;
-  return {g,cone,legs,ax,az,bx,bz,len,t:rnd(),dir:i%2?1:-1,wait:0,fx:1,fz:0};
+  g.add(body,head,legs,visor,cone);g.position.set(cx(c),0,cz(r));g.name='guard';scene.add(g);
+  return {g,cone,legs,ends,end:i%2,route:path([r,c],ends[i%2]),mood:'patrol',a:0,sus:0,lost:0,wait:1,last:[r,c],step:rnd(),plan:0};
 });
-function blocked(ax,az,bx,bz){
-  const n=Math.ceil(Math.hypot(bx-ax,bz-az)/.25);
-  for(let s=1;s<n;s++){const x=ax+(bx-ax)*s/n,z=az+(bz-az)*s/n;
-    for(const t of walls)if(Math.abs(x-t.x)<t.hw&&Math.abs(z-t.z)<t.hd)return true}
+function turn(d,x,z,dt){const want=Math.atan2(z,x);let diff=want-d.a;diff=Math.atan2(Math.sin(diff),Math.cos(diff));d.a+=diff*Math.min(1,dt*7)}
+function walk(d,x,z,dt){ // true once there
+  const p=d.g.position,dx=x-p.x,dz=z-p.z,len=Math.hypot(dx,dz),go=SPEED[d.mood]*dt;
+  if(len<=go){p.x=x;p.z=z;return true}
+  p.x+=dx/len*go;p.z+=dz/len*go;turn(d,dx,dz,dt);
+  d.legs.scale.y=.8+Math.abs(Math.sin(S.t*SPEED[d.mood]*3.5))*.3;
+  d.step-=dt*SPEED[d.mood]/1.6;
+  if(d.step<0){d.step=1;const far=Math.hypot(p.x-cam.position.x,p.z-cam.position.z);if(far<16)beep(90,45,.07,.12*(1-far/16)+.001,'triangle')}
   return false;
 }
+function follow(d,dt){if(d.route.length&&walk(d,cx(d.route[0][1]),cz(d.route[0][0]),dt))d.route.shift();return !d.route.length}
+function search(d,cell){if(d.mood==='chase'&&d.lost<2.5)return;d.mood='search';d.route=path(cellOf(d.g.position),cell);d.wait=3.5}
+function noise(p,radius){for(const d of guards)if(!d.dead&&Math.hypot(d.g.position.x-p.x,d.g.position.z-p.z)<radius)search(d,cellOf(p))}
+function think(d,dt,sneak){
+  const p=d.g.position,vx=cam.position.x-p.x,vz=cam.position.z-p.z,dist=Math.hypot(vx,vz)||1e-3;
+  const chasing=d.mood==='chase',ahead=(vx*Math.cos(d.a)+vz*Math.sin(d.a))/dist;
+  const clear=dist<CHASEVIEW&&!blocked(p.x,p.z,cam.position.x,cam.position.z);
+  const sees=clear&&(chasing?ahead>0:ahead>Math.cos(HALF)&&dist<(sneak?VIEW*.55:VIEW));
+  if(sees){
+    S.seen=true;S.trace+=20*dt;d.lost=0;d.last=cellOf(cam.position);
+    d.sus+=dt*(dist<4?4:1.6);
+    if(!chasing&&d.sus>1){d.mood='chase';d.plan=0;beep(880,220,.35,.08,'sawtooth');glitch()}
+  }else d.sus=Math.max(0,d.sus-dt*.5);
+  if(d.mood==='chase'){
+    if(dist<1.1&&clear)return end(true);
+    if(!sees&&(d.lost+=dt)>2.5)search(d,d.last);
+    else if(clear)walk(d,cam.position.x,cam.position.z,dt);
+    else{if((d.plan-=dt)<0){d.plan=.4;d.route=path(cellOf(p),d.last)}follow(d,dt)}
+  }else if(sees)turn(d,vx,vz,dt); // stops and stares: the moment to get out of sight
+  else if(follow(d,dt)){
+    d.a+=dt*(d.mood==='search'?1.8:.5);
+    if((d.wait-=dt)<0){d.mood='patrol';d.wait=1.2;d.end^=1;d.route=path(cellOf(p),d.ends[d.end])}
+  }
+  d.g.rotation.y=-d.a;
+  d.cone.material.color.set(LIGHT[d.mood]);d.cone.material.opacity=sees||d.mood!=='patrol'?.3:.12;
+}
 
-// --- state ---
-const S={trace:0,cog:100,ev:0,ai:0,mistakes:0,mode:'start',yaw:0,pitch:0,keys:{},near:null,t:0,glitch:2};
-cam.position.set(cx(4),1.7,cz(N-1));
-function log(t,sys){const p=document.createElement('p');p.textContent=t;if(sys)p.className='sys';$('log').append(p);while($('log').children.length>4)$('log').firstChild.remove();setTimeout(()=>p.remove(),9000)}
-function glitch(){for(const el of [$('fx'),renderer.domElement]){el.classList.remove('g');void el.offsetWidth;el.classList.add('g')}wallTex.offset.x=rnd()}
+// --- shards of a destroyed guard ---
+const shards=[],shardGeo=new THREE.TetrahedronGeometry(.13);
+function kill(d){
+  d.dead=true;S.kills++;scene.remove(d.g);beep(600,60,.3,.08,'sawtooth');
+  for(let i=0;i<30;i++){
+    const m=new THREE.Mesh(shardGeo,new THREE.MeshBasicMaterial({color:i%4?0xffffff:0xff1a2e,transparent:true}));
+    m.position.set(d.g.position.x,.3+Math.random()*1.8,d.g.position.z);
+    m.userData.v=new THREE.Vector3((Math.random()-.5)*6,Math.random()*4,(Math.random()-.5)*6);
+    scene.add(m);shards.push(m);
+  }
+}
+
+// --- the gun: lit cells on top are the shots left, and its laser dot is the only aiming aid ---
+scene.add(cam);
+const gun=new THREE.Group();gun.position.set(.2,-.2,-.6);gun.rotation.y=.06;cam.add(gun);
+{const geo=new THREE.BoxGeometry(.06,.08,.34);
+  gun.add(new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0x0a0a0a})),new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0xff1a2e})));
+  const grip=new THREE.Mesh(new THREE.BoxGeometry(.045,.13,.07),new THREE.MeshBasicMaterial({color:0x1a0508}));grip.position.set(0,-.09,.1);gun.add(grip)}
+const cells=[0,1,2].map(i=>{const m=new THREE.Mesh(new THREE.BoxGeometry(.034,.012,.06),new THREE.MeshBasicMaterial());m.position.set(0,.047,.1-i*.085);gun.add(m);return m});
+const dot=new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),new THREE.MeshBasicMaterial({color:0xffffff,fog:false}));scene.add(dot);
+const bolt=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0x9fb0ff,transparent:true,opacity:0}));bolt.frustumCulled=false;scene.add(bolt);
+const look=new THREE.Vector3();
+function aim(){ // what the middle of the view points at
+  look.set(0,0,-1).applyEuler(cam.rotation);
+  const o=cam.position;let t=.3,guard=null;
+  while(t<40&&!inWall(o.x+look.x*t,o.z+look.z*t)&&o.y+look.y*t>0&&o.y+look.y*t<HGT)t+=.1;
+  const flat=look.x*look.x+look.z*look.z;
+  for(const d of guards){if(d.dead)continue;
+    const dx=d.g.position.x-o.x,dz=d.g.position.z-o.z,s=(dx*look.x+dz*look.z)/flat;
+    if(s>0&&s<t&&Math.hypot(dx-look.x*s,dz-look.z*s)<.45&&o.y+look.y*s<2.3&&o.y+look.y*s>0){t=s;guard=d}}
+  return {guard,point:o.clone().addScaledVector(look,t)};
+}
+function fire(){
+  if(S.cool>0)return;
+  if(!S.ammo){beep(160,120,.05,.05);return}
+  S.ammo--;S.cool=.45;
+  const hit=aim(),muzzle=gun.localToWorld(new THREE.Vector3(0,0,-.2));
+  bolt.geometry.setFromPoints([muzzle,hit.point]);bolt.material.opacity=1;
+  beep(1200,80,.22,.1,'sawtooth');
+  if(hit.guard)kill(hit.guard);
+  noise(cam.position,20);
+}
+// a guard close in front of us who has their back turned
+function victim(){
+  look.set(0,0,-1).applyEuler(cam.rotation);
+  return guards.find(d=>{
+    if(d.dead||d.mood==='chase')return false;
+    const dx=d.g.position.x-cam.position.x,dz=d.g.position.z-cam.position.z,l=Math.hypot(dx,dz)||1e-3;
+    return l<2.4&&(dx*look.x+dz*look.z)/l>.5&&(dx*Math.cos(d.a)+dz*Math.sin(d.a))/l>.3&&!blocked(cam.position.x,cam.position.z,d.g.position.x,d.g.position.z);
+  });
+}
+
+// --- hacking: the code floats on the node and the game never stops ---
+const pcv=document.createElement('canvas');pcv.width=640;pcv.height=128;
+const pctx=pcv.getContext('2d'),ptex=new THREE.CanvasTexture(pcv);
+const panel=new THREE.Mesh(new THREE.PlaneGeometry(2.5,.5),new THREE.MeshBasicMaterial({map:ptex,transparent:true,fog:false,depthTest:false}));panel.renderOrder=5;panel.visible=false;scene.add(panel);
+const REACH=3.2,CALLAFTER=5;
+let H=null;
+const hot=g=>g.trap&&(S.t+g.at)%1.6<.8;
+function startHack(node){
+  H={node,pos:0,t:0,called:false,seq:Array.from({length:5+node.i*2},(_,i)=>({k:1+Math.floor(Math.random()*4),trap:i>0&&Math.random()<.4,at:Math.random()*1.6}))};
+  beep(300,600,.12,.06);
+}
+function press(k){
+  const g=H.seq[H.pos];
+  if(k!==g.k||hot(g))return alarm();
+  H.pos++;beep(500+H.pos*70,520+H.pos*70,.07,.05);
+  if(H.pos===H.seq.length)hacked();
+}
+function alarm(){S.alarms++;S.trace+=15;H.pos=0;beep(220,110,.5,.12,'sawtooth');glitch();noise(H.node,40)}
+function hacked(){
+  const n=H.node;H=null;n.done=true;lamps[S.ev].material.color.set(0xffffff);S.ev++;S.ammo=Math.min(MAXAMMO,S.ammo+1);
+  n.core.material.color.set(0x3d5cff);n.ring.material.color.set(0x3d5cff);n.shaft.visible=n.inner.visible=false;
+  beep(400,1200,.4,.08,'triangle');glitch();
+  if(S.ev===3){gateMat.color.set(0xffffff);gFill.material.color.set(0xffffff)}
+}
+function aiHack(){S.ai++;S.cog=Math.max(0,S.cog-34);hacked()}
+function drawPanel(near){
+  panel.visible=!!near;if(!near)return;
+  const dx=cam.position.x-near.x,dz=cam.position.z-near.z,l=Math.hypot(dx,dz)||1;
+  panel.position.set(near.x+dx/l*.9,1.75,near.z+dz/l*.9);panel.rotation.y=Math.atan2(dx,dz);
+  const x=pctx,w=640;x.clearRect(0,0,w,128);x.textAlign='center';x.textBaseline='middle';x.font='700 56px "Chakra Petch",monospace';
+  const list=H?H.seq:[{k:'E'}],bw=66,x0=w/2-list.length*bw/2;
+  // low clarity: the last codes only flash into view now and then
+  const dim=H?(S.cog<40?4:S.cog<70?2:0):0,flash=S.t%2<.5;
+  list.forEach((g,i)=>{
+    const done=H&&i<H.pos,now=!H||i===H.pos,red=H&&!done&&hot(g),hide=H&&!done&&i>=list.length-dim&&!flash;
+    x.fillStyle=done?'#3d5cff':red?'#ff1a2e':'#000d';x.fillRect(x0+i*bw+3,24,bw-6,80);
+    x.lineWidth=now?6:2;x.strokeStyle=now?'#fff':'#888';x.strokeRect(x0+i*bw+6,27,bw-12,74);
+    x.fillStyle=red?'#000':'#fff';x.fillText(hide?'?':g.k,x0+i*bw+bw/2,66);
+  });
+  ptex.needsUpdate=true;
+}
+
+// --- dots of light on the floor lead to the nearest goal, while we still think clearly ---
+const trail=Array.from({length:8},()=>{const m=new THREE.Mesh(new THREE.CircleGeometry(.11,12),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true}));m.rotation.x=-Math.PI/2;m.position.y=.06;m.visible=false;scene.add(m);return m});
+function drawTrail(){
+  const here=cellOf(cam.position);let way=null;
+  for(const g of S.ev<3?nodes.filter(n=>!n.done).map(n=>nodeCells[n.i]):[[0,4]]){const w=path(here,g);if(!way||w.length<way.length)way=w}
+  const pts=[cam.position,...way.slice(0,3).map(([r,c])=>({x:cx(c),z:cz(r)}))];
+  let k=0,left=2.5;
+  for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],len=Math.hypot(b.x-a.x,b.z-a.z);
+    for(;left<len&&k<trail.length;left+=2.5,k++){trail[k].position.x=a.x+(b.x-a.x)*left/len;trail[k].position.z=a.z+(b.z-a.z)*left/len}
+    left-=len}
+  trail.forEach((m,i)=>{m.visible=i<k&&S.cog>=70;m.material.opacity=.25+.6*Math.max(0,Math.sin(S.t*5-i*.8))});
+}
 
 // --- input ---
+const nearNode=()=>nodes.find(n=>!n.done&&Math.hypot(cam.position.x-n.x,cam.position.z-n.z)<REACH);
 addEventListener('keydown',e=>{
+  if(e.repeat)return;
   S.keys[e.code]=true;
-  if(S.mode==='play'&&e.code==='KeyE'&&S.near)openPuzzle(S.near);
-  else if(S.mode==='puzzle'&&e.code==='KeyQ')aiSolve();
-  else if(S.mode==='puzzle'&&e.code==='Escape')closePuzzle(false,'ถอนตัวจากโหนด');
+  if(S.mode!=='play')return;
+  const digit=/^(?:Digit|Numpad)([1-4])$/.exec(e.code);
+  if(e.code==='KeyE'){const d=victim(),n=nearNode();if(d)kill(d);else if(n&&!H)startHack(n)}
+  else if(e.code==='KeyF')fire();
+  else if(H&&digit)press(+digit[1]);
+  else if(H&&e.code==='KeyQ')aiHack();
+  else if(e.code==='Escape')pause();
 });
 addEventListener('keyup',e=>S.keys[e.code]=false);
+addEventListener('blur',()=>S.keys={});
+const locked=()=>document.pointerLockElement===renderer.domElement;
 let drag=false;
-renderer.domElement.addEventListener('mousedown',()=>{drag=true;if(S.mode==='play')lock()});
+renderer.domElement.addEventListener('mousedown',e=>{if(S.mode!=='play')return;if(locked()){if(e.button===0)fire()}else{drag=true;lock()}});
 addEventListener('mouseup',()=>drag=false);
 addEventListener('mousemove',e=>{
-  if(S.mode!=='play')return;
-  if(document.pointerLockElement!==renderer.domElement&&!drag)return;
+  if(S.mode!=='play'||!locked()&&!drag)return;
   S.yaw-=e.movementX*.0022;S.pitch=Math.max(-1.4,Math.min(1.4,S.pitch-e.movementY*.0022));
 });
 function lock(){try{const r=renderer.domElement.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
-document.addEventListener('pointerlockchange',()=>{
-  if(!document.pointerLockElement&&S.mode==='play'){S.mode='pause';$('pause').style.display='grid'}
-});
-$('goBtn').onclick=()=>{$('start').style.display='none';$('hud').style.display='block';S.mode='play';lock();glitch();
-  log('เป้าหมาย: โหนดข้อมูล 3 จุด ลูกศรด้านบนชี้ทางให้',1);log('แสงบนพื้นคือสายตายาม อย่าเดินเข้าไป',1);log('ผู้ติดต่อ: ถ้าหลักฐานจริง คนทั้งประเทศต้องรู้')};
+function pause(){S.mode='pause';S.keys={};$('pause').style.display='grid';document.exitPointerLock&&document.exitPointerLock()}
+document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&S.mode==='play')pause()});
+$('goBtn').onclick=()=>{$('start').style.display='none';S.mode='play';lock();glitch();try{ac=new AudioContext()}catch(e){}};
 $('resumeBtn').onclick=()=>{$('pause').style.display='none';S.mode='play';lock()};
 
-// --- puzzle ---
-const HEX=['1C','BD','55','E9','7A','FF','3E','0B'];
-let P=null;
-function openPuzzle(node){
-  S.mode='puzzle';document.exitPointerLock&&document.exitPointerLock();
-  const len=3+node.i;
-  const cells=Array.from({length:25},()=>HEX[Math.floor(Math.random()*HEX.length)]);
-  const seq=Array.from({length:len},()=>cells[Math.floor(Math.random()*25)]);
-  P={node,seq,cells,pos:0,time:20};
-  $('pzTitle').textContent='เจาะโหนด '+(node.i+1);
-  $('pzMsg').textContent=S.cog<40?'กดตามลำดับ':'กดรหัสในตารางให้ตรงตามลำดับ กดผิดร่องรอยจะขึ้น';
-  $('grid').innerHTML=cells.map((c,i)=>`<button data-i="${i}">${c}</button>`).join('');
-  drawSeq();
-  $('pz').style.display='grid';
-}
-function drawSeq(){
-  // low clarity hides parts of the target: the trap of relying on the helper
-  const hide=S.cog<70?(S.cog<40?2:1):0;
-  $('seq').innerHTML=P.seq.map((c,i)=>{
-    const hidden=i>=P.seq.length-hide&&i>=P.pos;
-    return `<span class="${i<P.pos?'done':''}">${hidden?'??':c}</span>`}).join('');
-}
-$('grid').addEventListener('click',e=>{
-  const b=e.target.closest('button');if(!b||!P)return;
-  if(b.textContent===P.seq[P.pos]){P.pos++;drawSeq();if(P.pos>=P.seq.length)closePuzzle(true,'เจาะสำเร็จ ได้หลักฐานมา 1 ชิ้น')}
-  else{S.trace=Math.min(100,S.trace+12);S.mistakes++;P.pos=0;b.classList.add('bad');setTimeout(()=>b.classList.remove('bad'),300);drawSeq();$('pzMsg').textContent='ผิด! ระบบสังเกตเห็นเรา เริ่มใหม่ตั้งแต่ตัวแรก';glitch()}
-});
-$('aiBtn').onclick=aiSolve;
-function aiSolve(){
-  if(!P)return;
-  S.ai++;S.cog=Math.max(0,S.cog-34);
-  const t=S.ai===1?'AI: เสร็จแล้ว ง่ายใช่ไหม ครั้งหน้าก็ให้ฉันทำนะ':S.ai===2?'AI: ไม่ต้องคิดเยอะหรอก ฉันจัดการเอง':'AI: เชื่อฉันสิ';
-  closePuzzle(true,t,true);
-}
-function closePuzzle(win,msg,ai){
-  const node=P.node;P=null;$('pz').style.display='none';
-  if(win){node.done=true;S.ev++;$('ev').firstChild.textContent=S.ev+' / 3 ';
-    node.core.material.color.set(0x3d5cff);node.ring.material.color.set(0x3d5cff);node.shaft.visible=false;node.inner.visible=false;
-    if(S.ev===3){gateMat.color.set(0xffffff);gFill.material.color.set(0xffffff);log('ประตูทางออกเปิดแล้ว',1)}}
-  log(msg,!ai);glitch();
-  if(S.mode==='end')return;
-  S.mode='pause';$('pause').style.display='grid';
-}
-
 function end(caught){
-  S.mode='end';document.exitPointerLock&&document.exitPointerLock();glitch();
-  $('hud').style.display='none';$('pz').style.display='none';$('end').style.display='grid';
-  if(caught){$('endT').textContent='ถูกตามรอย';$('endB').innerHTML='<p>ระบบรู้แล้วว่าเราเป็นใคร</p>';return}
-  $('endT').textContent='ออกจากชั้น 1';
-  const solo=3-Math.min(3,S.ai);
-  $('endB').innerHTML=`<p>เจาะเองได้ ${solo} โหนด · ให้ AI ทำแทน ${S.ai} ครั้ง · กดผิด ${S.mistakes} ครั้ง · ความคิดเหลือ ${Math.round(S.cog)}%</p>
-  <p>${S.ai>=2?'เราได้หลักฐานมาครบ แต่ไม่แน่ใจแล้วว่าตัวเองเข้าใจมันแค่ไหน':'เราได้หลักฐานมาครบ ด้วยมือของเราเอง'}</p>
-  <p>ในแฟ้มที่ 3 มีลายเซ็นดิจิทัลที่ไม่ควรอยู่ตรงนั้น... สิ่งที่เรากำลังทำ ถูกแล้วจริงหรอ?</p>`;
+  if(S.mode==='end')return;
+  S.mode='end';H=null;document.exitPointerLock&&document.exitPointerLock();glitch();
+  $('end').style.display='grid';
+  $('endT').textContent=caught?'โดนจับ':'หนีออกมาได้';
+  $('endB').textContent=caught?'ระบบรู้แล้วว่าเราเป็นใคร':S.ai?'ได้หลักฐานมาครบ แต่ไม่แน่ใจแล้วว่าตัวเองเข้าใจมันแค่ไหน':'ได้หลักฐานมาครบ ด้วยมือของเราเอง แต่สิ่งที่เราทำอยู่ ถูกแล้วจริงหรอ?';
+  // for the main world to read later; being caught keeps the last successful result
+  if(!caught)try{localStorage.setItem('netrunner.floor1',JSON.stringify({evidence:S.ev,ai:S.ai,kills:S.kills,alarms:S.alarms,clarity:S.cog}))}catch(e){}
 }
 
 // --- loop ---
@@ -338,69 +401,58 @@ function collide(p){
     if(d<r){if(d>1e-4){p.x=qx+dx/d*r;p.z=qz+dz/d*r}else{p.x+=r}}
   }
 }
+function play(dt){
+  const k=S.keys,sneak=!!k.KeyC,fast=(k.ShiftLeft||k.ShiftRight)&&!sneak,sp=fast?10:sneak?3:6;
+  let f=(k.KeyW||k.ArrowUp?1:0)-(k.KeyS||k.ArrowDown?1:0),r=(k.KeyD||k.ArrowRight?1:0)-(k.KeyA||k.ArrowLeft?1:0);
+  const len=Math.hypot(f,r)||1,moving=f||r;f/=len;r/=len;
+  const sy=Math.sin(S.yaw),cy=Math.cos(S.yaw);
+  cam.position.x+=(-sy*f+cy*r)*sp*dt;cam.position.z+=(-cy*f-sy*r)*sp*dt;
+  collide(cam.position);
+  cam.position.y+=((sneak?1:1.7)+(moving?Math.sin(S.t*(fast?14:9))*.05:0)-cam.position.y)*Math.min(1,dt*12);
+  if(fast&&moving&&(S.loud-=dt)<0){S.loud=.5;noise(cam.position,9)}
+
+  S.seen=false;
+  for(const d of guards){if(!d.dead)think(d,dt,sneak);if(S.mode!=='play')return}
+  if(!S.seen)S.trace=Math.max(0,S.trace-4*dt);
+  if(S.trace>=100)return end(true);
+
+  if(H){
+    H.t+=dt;
+    if(Math.hypot(cam.position.x-H.node.x,cam.position.z-H.node.z)>REACH+.3){H=null;beep(300,150,.15,.05)}
+    else if(!H.called&&H.t>CALLAFTER){ // the trap: the node calls the nearest guard to us
+      H.called=true;beep(700,700,.12,.06);
+      const cell=nodeCells[H.node.i],far=d=>path(cellOf(d.g.position),cell).length;
+      const d=guards.filter(d=>!d.dead).sort((a,b)=>far(a)-far(b))[0];if(d)search(d,cell);
+    }
+  }
+  if(S.ev===3&&Math.hypot(cam.position.x-gx,cam.position.z-gz)<3)end(false);
+}
 function tick(){
   requestAnimationFrame(tick);
-  const dt=Math.min(clock.getDelta(),.05);S.t+=dt;
+  const dt=Math.min(clock.getDelta(),.05),live=S.mode==='play';
+  if(S.mode!=='pause')S.t+=dt;
   for(let i=0;i<pdata.length;i++){const p=pdata[i];dummy.position.set(p.x,p.y+Math.sin(S.t*p.s+i)*.3,p.z);dummy.rotation.set(0,p.r+S.t*p.s*.3,Math.sin(S.t+i)*.1);dummy.updateMatrix();papers.setMatrixAt(i,dummy.matrix)}
   papers.instanceMatrix.needsUpdate=true;
   nodes.forEach(n=>{n.core.rotation.y+=dt;n.core.rotation.x+=dt*.5;n.core.position.y=n.inner.position.y=2+Math.sin(S.t*2+n.i)*.15;n.shaft.material.opacity=.3+Math.sin(S.t*6)*.2});
   gRing.rotation.z+=dt*(S.ev===3?1.5:.2);
-  // the wall flickers on its own now and then
-  S.glitch-=dt;if(S.glitch<0){S.glitch=3+Math.random()*7;if(S.mode==='play')glitch()}
-  if(Math.random()<.02)wallTex.offset.x+=(Math.random()-.5)*.02;
+  S.glitch-=dt;if(S.glitch<0){S.glitch=3+Math.random()*7;if(live)glitch()}
 
-  let seen=false;
-  const sneak=!!S.keys.KeyC;
-  guards.forEach(d=>{
-    const gp=d.g.position;
-    const vx=cam.position.x-gp.x,vz=cam.position.z-gp.z,dist=Math.hypot(vx,vz);
-    const range=sneak?VIEW*.55:VIEW;
-    const inCone=S.mode==='play'&&dist<range&&(vx*d.fx+vz*d.fz)/(dist||1)>Math.cos(HALF)&&!blocked(gp.x,gp.z,cam.position.x,cam.position.z);
-    if(inCone){seen=true;d.fx=vx/dist;d.fz=vz/dist}
-    else if(d.wait>0){d.wait-=dt}
-    else{
-      d.t+=d.dir*dt*2.2/d.len;
-      if(d.t>1||d.t<0){d.t=Math.max(0,Math.min(1,d.t));d.dir*=-1;d.wait=1.2}
-      gp.x=d.ax+(d.bx-d.ax)*d.t;gp.z=d.az+(d.bz-d.az)*d.t;
-      d.fx=(d.bx-d.ax)/d.len*d.dir;d.fz=(d.bz-d.az)/d.len*d.dir;
-      d.legs.scale.y=.8+Math.abs(Math.sin(S.t*8))*.3;
-    }
-    d.g.rotation.y=Math.atan2(-d.fz,d.fx);
-    d.cone.material.opacity=inCone?.3:.07;d.cone.material.color.set(inCone?0xff1a2e:0xffffff);
-  });
-  if(seen&&!S.wasSeen){log('ยามเห็นเรา! หลบออกจากสายตา');glitch()}
-  S.wasSeen=seen;
-
-  if(S.mode==='play'){
-    const k=S.keys,run=(k.ShiftLeft||k.ShiftRight)&&!sneak,sp=run?11:sneak?3:6;
-    let f=(k.KeyW||k.ArrowUp?1:0)-(k.KeyS||k.ArrowDown?1:0),r=(k.KeyD||k.ArrowRight?1:0)-(k.KeyA||k.ArrowLeft?1:0);
-    const len=Math.hypot(f,r)||1;f/=len;r/=len;
-    const sy=Math.sin(S.yaw),cy=Math.cos(S.yaw);
-    cam.position.x+=(-sy*f+cy*r)*sp*dt;cam.position.z+=(-cy*f-sy*r)*sp*dt;
-    collide(cam.position);
-    const moving=f||r;
-    cam.position.y+=((sneak?1:1.7)+(moving?Math.sin(S.t*(run?14:9))*.05:0)-cam.position.y)*Math.min(1,dt*12);
-    S.trace+=((seen?30:0)+(run&&moving?1.2:.3))*dt;
-    if(S.trace>=100){S.trace=100;end(true)}
-    S.near=null;
-    for(const n of nodes)if(!n.done&&Math.hypot(cam.position.x-n.x,cam.position.z-n.z)<3)S.near=n;
-    $('prompt').style.display=S.near?'block':'none';
-    if(S.ev===3&&Math.hypot(cam.position.x-gx,cam.position.z-gz)<3)end(false);
-    // compass toward the nearest goal, only while we still think clearly
-    let tx=gx,tz=gz,best=1e9;
-    if(S.ev<3)for(const n of nodes)if(!n.done){const dd=Math.hypot(n.x-cam.position.x,n.z-cam.position.z);if(dd<best){best=dd;tx=n.x;tz=n.z}}
-    const bearing=Math.atan2(-(tx-cam.position.x),-(tz-cam.position.z));
-    $('compass').style.transform=`rotate(${-(bearing-S.yaw)}rad)`;
-    $('compass').style.opacity=S.cog>=70?1:0;
-  }
-  if(S.mode==='puzzle'&&P){P.time-=dt;$('timer').textContent=Math.max(0,P.time).toFixed(1);
-    if(P.time<=0){S.trace=Math.min(100,S.trace+25);closePuzzle(false,'หมดเวลา ร่องรอยพุ่งขึ้น');if(S.trace>=100)end(true)}}
-
+  if(live)play(dt);
   cam.rotation.y=S.yaw;cam.rotation.x=S.pitch;
-  $('trace').querySelector('i').style.width=S.trace+'%';
-  $('cog').querySelector('i').style.width=S.cog+'%';
-  // lost clarity drains the colour from the world
-  renderer.domElement.style.filter=`saturate(${.2+S.cog/100*.8})`;
+  for(let i=shards.length;i--;){const m=shards[i],v=m.userData.v;v.y-=9*dt;m.position.addScaledVector(v,dt);if(m.position.y<.05){m.position.y=.05;v.set(0,0,0)}m.rotation.x+=dt*5;
+    if((m.material.opacity-=dt*.6)<=0){scene.remove(m);m.material.dispose();shards.splice(i,1)}}
+  if(S.mode==='play'){
+    S.cool-=dt;const a=aim();dot.position.copy(a.point);dot.material.color.set(a.guard?0xff1a2e:0xffffff);
+    drawPanel(H?H.node:nearNode());drawTrail();
+  }
+  bolt.material.opacity=Math.max(0,bolt.material.opacity-dt*5);
+  gun.position.z=-.6+Math.max(0,S.cool)*.12;
+  cells.forEach((m,i)=>m.material.color.set(i<S.ammo?0x8fa2ff:0x2a0508));
+  // the floor and ceiling turn from blue to red as the trace closes in, and the walls start to tremble
+  const heat=Math.min(1,S.trace/100);
+  flMat.color.copy(BLUE).lerp(RED,heat);crMat.color.copy(flMat.color);
+  if(Math.random()<.02+heat*.5)wallTex.offset.x+=(Math.random()-.5)*(.02+heat*.06);
+  renderer.domElement.style.filter=`saturate(${.2+S.cog/100*.8})`; // lost clarity drains the colour
   renderer.render(scene,cam);
 }
 tick();

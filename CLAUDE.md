@@ -17,7 +17,7 @@ python -m http.server 8000
 
 ## Two linked games
 
-Box Platform is the main world. The computer at its centre (`js/computer.js`) opens Netrunner by page navigation, and Netrunner links back to `../index.html`. Nothing is saved or passed between them yet. They share no code and use different Three.js versions, which is why they stay separate pages. Do not copy API usage between them without checking the version.
+Box Platform is the main world. The computer at its centre (`js/computer.js`) opens Netrunner by page navigation, and Netrunner links back to `../index.html`. They share no code and use different Three.js versions, which is why they stay separate pages. Do not copy API usage between them without checking the version.
 
 | | Box Platform (root) | Netrunner (`netrunner/`) |
 |---|---|---|
@@ -36,11 +36,14 @@ A box player on a 100x100 platform, empty apart from the computer, with a third-
 
 ### Netrunner
 
-A first-person stealth prototype: avoid guards, breach three data nodes, then leave by the exit gate. Keep player-facing text in Thai.
+A first-person stealth game: avoid or destroy guards, hack three nodes, then leave by the exit gate. Keep player-facing text in Thai.
 
-- `S.mode` drives everything: `start`, `play`, `pause`, `puzzle`, `end`. Pointer lock is tied to it: losing the lock during `play` pauses the game, and closing a puzzle goes to `pause` so that a click can take the lock again.
-- `S.trace` (detection) ends the run at 100. `S.cog` (clarity) drops each time the AI helper solves a puzzle. Low clarity hides puzzle codes, hides the compass and desaturates the picture. This trade-off is the core theme of the game.
+- There is deliberately no HUD. State is shown in the world: floor colour is `S.trace`, saturation is `S.cog`, lit cells on the gun are `S.ammo`, lamps over the gate are `S.ev`, and floor dots lead to the nearest goal. Do not add on-screen overlays; only the start, pause and end screens use HTML.
+- `S.mode` is `start`, `play`, `pause` or `end`. Losing pointer lock during `play` pauses the game. Hacking does not pause it: the running hack is `H`, and its code is drawn on a panel at the node.
+- Guards (`think()`) move between the moods `patrol`, `search` and `chase`. `noise(pos, radius)` sends guards in range to search a spot; shots, running and wrong codes all use it. Guards walk cell to cell with `path()`, which also draws the floor dots.
+- The run is lost when `S.trace` reaches 100 or a chasing guard touches the player. The AI helper (`Q`) solves a hack but lowers `S.cog`, which hides codes and the floor dots. This trade-off is the core theme of the game.
 - The maze comes from a seeded generator, `rnd()`, which the wall and floor textures use first. Adding, removing or reordering `rnd()` calls before the maze code changes the layout. Node, guard, start and exit cells are hard-coded for the current layout, so recheck them if it changes. Use `Math.random()` for anything that need not be repeatable.
+- A successful exit saves `{evidence, ai, kills, alarms, clarity}` in `localStorage` under `netrunner.floor1`. Nothing reads it yet; it is meant for the main world.
 - The game code sits in a block scope, so its state is not reachable from the console.
 
 ## AI log files
