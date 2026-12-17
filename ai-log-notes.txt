@@ -1,3 +1,14 @@
+Summary of all AI use (written by Claude Code on 17 December 2026 from the AI log, these notes and the git history):
+
+- AI team in OpenCode Space, one API key through Amazon Bedrock: six roles on Claude Opus 5.5, and Claude Sonnet 5.5 for safety checks of commands in Auto mode. The log showed about $97.64 at that time, an estimate from list prices.
+- Claude apps on three laptops, one per team member. Their tokens and cost are not recorded here.
+  - zaid-y: the school map, second floor, escape and cheese gun. Details are below.
+  - pakinmm001: the Netrunner hacking world, title and pause menus, opening and ending scenes, voices and sound settings, Ghost as a partner, the head of the school, the gorilla boss and the lock bar. Commits name Claude Opus 5.5 as co-author.
+  - muf: the rebuilt hacking floors and visual effects, and one merge. Those commits also name Claude Opus 5.5.
+- The teammates' lines come from their commit messages, not from their own account of the work. Some commits by zaid-y that were made with Claude or the AI team do not name it.
+- Tripo, an AI 3D model maker: the characters and the cheese gun. Google AI: the music, according to the game's end credits.
+- The people gave the game idea, story, design notes and plan boards, supplied the models, and chose what to keep, change or remove.
+
 Claude Code (Claude Opus 5.5, by Anthropic) also helped with this project, outside the game team:
 
 - It added features to OpenCode Space, the app the game team runs in: effort levels, the Github role, the ask/edits/auto/plan modes, this AI log page, a live view of what each role is doing, an AI safety check for auto mode and picture attachments.
@@ -12,5 +23,3 @@ Claude Code (Claude Opus 5.5, by Anthropic) also helped with this project, outsi
 - On 17 December 2026, at the user's request, Claude Code added the school's second floor (head's office, lab, document room, server room), the school server that leads down all six maze floors, and the escape through the gate with the endings. It checked them with its own test and with a test robot that pressed the keys; the robot skipped the maze floors.
 - On 17 December 2026, at the user's request, Claude Code removed the six-room building map and everything only it used. The school is now the only map.
 - On 17 December 2026 the user supplied a cheese gun model, made with Tripo. Claude Code shrank its picture and put it in the game in place of the block gun the team had built. It also fixed the view jumping while you look around with the mouse, and, at the user's request, made the gun stun enemies for 5 seconds instead of killing them.
-
-When this note was written, on 16 December 2026, no game code existed yet.
