@@ -347,6 +347,8 @@ function start() {
     canvas.classList.remove('dragging');
   }
   window.addEventListener('blur', releaseAll);
+  window.addEventListener('pointerdown', unlockAudio, true);        // browsers stay silent until the first click or key
+  unlockAudio();                                                    // some let a page play at once, if you often visit it
   document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseAll(); stopMusic(); } });
 
   // ---------------------------------------------------------------- screens and chat
@@ -525,7 +527,7 @@ function start() {
   function beginGame(retry, afterCutscene = false) {
     // A retry starts at your last checkpoint and keeps what you found, opened doors and clarity.
     const files = retry ? G.files : 0;
-    if (!retry) restartSong('ingame');
+    if (!retry && !afterCutscene) restartSong('ingame');          // from the menu it just plays on
     if (retry) resetLevel(files, G.clarity, G.aiUsed, G.place, G.depth); else resetLevel();
     showScreen(null);
     hud.hidden = false;
@@ -1230,10 +1232,12 @@ function start() {
   $('btnNew').textContent = 'New Game';
   setTimeout(() => { if (G.mode === 'start') renderer.compileAsync(scene, camera).catch(() => {}); }, 100);   // get the materials ready while you read the menu
 
-  // Which song belongs to what is happening. None in the menu, the opening cutscene and when you are caught.
+  // Which song belongs to what is happening. None when you are caught.
   function updateMusic() {
     if (document.hidden) return;
-    if (G.mode === 'play' || G.mode === 'pause') {
+    if (G.mode === 'start') music('ingame', 0.8);
+    else if (G.mode === 'cutscene' && G.film === 'intro') music('ingame', 0.6);
+    else if (G.mode === 'play' || G.mode === 'pause') {
       music('ingame', G.mode === 'pause' ? 0.4 : 1);
       if (G.hunt) loadSong('ending');                                 // you have everything: get the last song ready
     } else if (G.mode === 'credits' && G.film === 'caught') music('ingame', 0.6);
