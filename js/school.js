@@ -167,6 +167,17 @@ export const SCHOOL = {
     { x: -26.2, z: -15.2 + UP, face: R90 },                            // and the server room door
   ],
 
+  // Safer ways for the guide line, by how many things you have: it goes through these points until you are past them.
+  // Without them it takes the shortest way, which at the start is straight past a camera.
+  guide: [
+    [
+      { x: -27, z: 16, past: (x, z) => z < 16.5 },                     // behind the bushes
+      { x: -27, z: -12, past: (x, z) => z < -11.5 },
+      { x: -20, z: -20, past: (x, z) => z < -18.5 },                   // Classroom, joined to the staff room
+    ],
+    [{ x: 11.2, z: -22, past: (x) => x > 10.8 }],          // Computer room and School office, off the corridor
+  ],
+
   // Place names for the top of the screen: the first one you stand in.
   areas: [
     ['Server room', -25, -15, -86, -78], ['Document room', -15, -5, -86, -78], ['Middle stairs', -5, 1, -86, -78],
@@ -187,10 +198,12 @@ export const SCHOOL = {
       { who: 'CODE', text: 'Written on the board for everyone to see: the server room code.', ghost: 'People are always the weakest lock. The server room is at the far left end.' },
       { who: 'DOOR', text: 'The server opened the middle stairs.', ghost: '...You were not meant to open that last one. Forget it. Take the middle stairs and run for the gate. They know someone is here.' },
     ],
-    upstairs: "A teacher sits in the lab next door and hears very well, so sneak there. Or wait out the cameras in the corridor. You want the head's office.",
-    // [on the ground floor, upstairs], by how many of the things you have.
+    upstairs: "A teacher sits in the lab next door and hears very well, so do not run there. Or wait out the cameras in the corridor. You want the head's office.",
+    // The quest list on the right, one per thing in `terminals` and then the way out.
+    quest: ['Find the teacher card', 'Copy the server room code', 'Hack the school server', 'Get out with the files'],
+    // What to do now: [on the ground floor, upstairs], by how many of the things you have.
     goal: [
-      ['find the teacher card in the staff room', 'go back down'],
+      ['follow the bushes on the left to the staff room', 'go back down'],
       ['take the side stairs on the right', "find the server room code in the head's office"],
       ['go back up the side stairs', 'reach the server room on the far left'],
       ['get out through the gate', 'go down the middle stairs'],

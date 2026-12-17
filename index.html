@@ -58,8 +58,9 @@
       <button id="btnGod" type="button">God mode: on (G)</button>
       <button id="btnSkip" type="button">Next goal (N)</button>
     </div>
+    <div id="quest"><h3>Quest</h3><p id="questNow"></p><ol id="questList"></ol></div>
     <div id="chat"></div>
-    <div id="sneak" hidden>Sneaking (silent)</div>
+    <div id="running" hidden>Running (guards hear you)</div>
     <div id="prompt"></div>
     <div id="marks"></div>
     <div id="hack" hidden>
@@ -114,7 +115,7 @@
       <h2>Settings</h2>
       <label>Sound <input id="setVolume" type="range" min="0" max="100" step="5"> <output id="volumeText"></output></label>
       <label>Music <input id="setMusic" type="range" min="0" max="100" step="5"> <output id="musicText"></output></label>
-      <label>Look speed <input id="setLook" type="range" min="25" max="200" step="5"> <output id="lookText"></output></label>
+      <label>Look speed in terminals <input id="setLook" type="range" min="25" max="200" step="5"> <output id="lookText"></output></label>
       <label>Flip up and down <input id="setInvert" type="checkbox"></label>
       <button id="btnSetBack" type="button" class="big">Back</button>
     </div>
@@ -129,23 +130,23 @@
       <p class="goal"><b>Goal:</b> Get into the school at night and reach the server. Take the teacher card from the staff room, go up the side stairs, find the server room code in the head's office, and jack in. Then get out through the gate with the files. If the detection bar fills, you are caught.</p>
       <div class="controls">
         <div><b>WASD / arrows</b> move</div>
-        <div><b>Shift</b> sneak (slow, silent)</div>
+        <div><b>Shift</b> run (fast, but guards hear you)</div>
         <div><b>E</b> take things, use stairs, jack in</div>
-        <div><b>Mouse drag</b> turn the camera · <b>wheel</b> zoom</div>
+        <div><b>Mouse wheel</b> zoom</div>
         <div><b>Esc / P</b> pause, settings</div>
       </div>
       <p class="goal"><b>Inside a terminal</b> you dive into a round floor of the network, from floor 6 down to floor 1. Walk over its gears, crack the lock on the hole, then drop through.
         Losing there throws you out and detection jumps to 50%.</p>
       <div class="controls">
         <div><b>Mouse</b> look (click first) · <b>WASD</b> move</div>
-        <div><b>Shift / C</b> sneak · <b>arrows</b> turn</div>
+        <div><b>Shift</b> run · <b>arrows</b> turn</div>
         <div><b>E</b> crack a lock, use a power box or bowl, knock out a bot from behind</div>
         <div><b>Locks</b> click squares to link 3 in a row</div>
         <div><b>Q</b> let the AI crack a lock: costs 1 of 3 clarity</div>
         <div><b>Esc</b> pause or leave a puzzle</div>
-        <div class="touchonly"><b>Touch</b> left stick moves (light push = sneak), E button acts, tap squares, drag to look or turn, pinch to zoom</div>
+        <div class="touchonly"><b>Touch</b> left stick moves (push it all the way = run), E button acts, tap squares, pinch to zoom, drag to look inside a terminal</div>
       </div>
-      <p class="tips">Guards see 8 m ahead and hear footsteps within 4 m. Walls block their view. Every time you let the AI think for you, the world loses colour.</p>
+      <p class="tips">Follow the gold marks on the floor to your next goal. Guards see 8 m ahead and hear you run within 4 m. Walking is silent. Walls block their view. Every time you let the AI think for you, the world loses colour.</p>
       <div class="row">
         <button id="btnStart" type="button" class="big">New Game</button>
         <button id="btnHowBack" type="button" class="big alt">Back</button>

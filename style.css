@@ -20,7 +20,7 @@ html, body {
 canvas {
   display: block;
   touch-action: none;
-  cursor: grab;
+  cursor: default;
   image-rendering: pixelated;          /* big, hard-edged pixels */
   image-rendering: crisp-edges;
 }
@@ -29,11 +29,13 @@ canvas {
   canvas { image-rendering: pixelated; }
 }
 
-canvas.dragging {
+body.net canvas { cursor: grab; }
+
+body.net canvas.dragging {
   cursor: grabbing;
 }
 
-.shadow-text, #prompt, #files, #sneak, #meter {
+.shadow-text, #prompt, #files, #running, #meter {
   text-shadow: 1px 1px 0 #090a0d, -1px 0 0 #090a0d;
 }
 
@@ -102,6 +104,48 @@ canvas.dragging {
   font-size: 16px;
 }
 
+/* Quest list: under the top line on the right. */
+#quest {
+  position: absolute;
+  top: 46px;
+  right: 14px;
+  width: min(250px, 34vw);
+  padding: 8px 11px 9px;
+  background: rgba(9, 10, 13, 0.88);
+  border-right: 2px solid #d1b488;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+#quest h3 {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #d1b488;
+}
+
+#questNow { margin: 0 0 7px; font-size: 16px; color: #fff; }
+#questNow b { font-weight: 400; white-space: nowrap; color: #d1b488; }
+
+#questList { list-style: none; margin: 0; padding: 0; }
+#questList li { position: relative; padding-left: 18px; color: #8b8884; }
+#questList li::before {                    /* an empty box, a gold one for now, a filled one when done */
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: 5px;
+  width: 6px;
+  height: 6px;
+  border: 1px solid #8b8884;
+}
+#questList .now { color: #d1b488; }
+#questList .now::before { border-color: #d1b488; }
+#questList .done { color: #697fa4; text-decoration: line-through; }
+#questList .done::before { border-color: #697fa4; background: #697fa4; }
+body.hacking #quest { display: none; }     /* the puzzle is there */
+
 #chat {
   position: absolute;
   top: 12px;
@@ -145,13 +189,13 @@ canvas.dragging {
   to { opacity: 1; }
 }
 
-#sneak {
+#running {
   position: absolute;
   left: 50%;
   bottom: 74px;
   transform: translateX(-50%);
   font-size: 13px;
-  color: #697fa4;
+  color: #c0584a;
 }
 
 #prompt {
@@ -423,7 +467,7 @@ body.touch .touchonly {
 /* Touch: keep the detection bar and text above the stick and the E button. */
 body.touch #meter { bottom: 172px; }
 body.touch #prompt { bottom: 204px; }
-body.touch #sneak { bottom: 232px; }
+body.touch #running { bottom: 232px; }
 
 /* ---------- screens ---------- */
 
@@ -851,6 +895,10 @@ body.paused #btnStart { display: none; }
   #files { font-size: 13px; }
   #chat { width: calc(100vw - 110px); font-size: 12px; }
   #chat p.old { display: none; }           /* phones: only the 2 newest messages */
+  #quest { top: 44px; left: 14px; right: 14px; width: auto; padding: 5px 9px; border-right: 0; border-left: 2px solid #d1b488; }
+  #quest h3, #questList { display: none; }  /* phones: only what to do now */
+  #questNow { margin: 0; font-size: 14px; }
+  #chat { top: 84px; }
 }
 
 /* Upright phones: the puzzle uses 90% of the screen width. */
@@ -870,6 +918,8 @@ body.touch.hacking #meter { bottom: 14px; }
 
 /* Short screens such as sideways phones: grid on the left, words and buttons on the right, so it all fits. */
 @media (max-height: 500px) {
+  #questList { display: none; }
+  #questNow { margin: 0; font-size: 14px; }
   #hack {
     left: auto;
     right: 12px;

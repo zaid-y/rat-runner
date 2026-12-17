@@ -48,7 +48,7 @@ if (w.pathLength(gate.x, gate.z, ...up2) < Infinity) fail('the second floor can 
 });
 
 // A way through: spread over every spot you can stand on unseen, a quarter second at a time. You can wait, sneak
-// half a metre, or walk one metre (only when no guard is within 4 m to hear it). Guard and camera numbers: see SETTINGS.
+// half a metre, or run one metre (only when no guard is within 4 m to hear it). Guard and camera numbers: see SETTINGS.
 const DT = 0.25, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 function sneakThrough(from, to, start, limit) {
   const guards = L.guards.map((g) => ({ post: g.path.length === 1 ? g : null, hear: g.hear || 4, path: g.path, x: g.path[0][0], z: g.path[0][1], wp: 0, wait: 0, face: g.path[1] ? Math.atan2(g.path[1][0] - g.path[0][0], g.path[1][1] - g.path[0][1]) : g.face }));

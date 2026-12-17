@@ -462,6 +462,7 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
         words.className = now[2].toLowerCase();
       }
     }
+    cast.head.scale.y = line && line[2] === 'HEAD' && typing.n < typing.text.length ? 1 + 0.02 * Math.round(Math.sin(time * 18)) : 1;   // it bobs while it talks
     if (typing) {
       const n = typing.times.filter((at) => at <= time - typing.from).length;
       if (n !== typing.n) {

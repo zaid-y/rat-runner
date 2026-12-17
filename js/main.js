@@ -18,8 +18,8 @@ const deg = THREE.MathUtils.degToRad;
 
 const SETTINGS = {
   platformSize: 100, bodyRadius: 0.45, guardRadius: 0.4,
-  walkSpeed: 4, sneakSpeed: 2, response: 25, turnSpeed: 12,      // response: how fast you reach your wanted speed
-  stickSneak: 0.6,                                               // touch stick pushed less than this = sneak
+  walkSpeed: 3, runSpeed: 5, response: 25, turnSpeed: 12,        // walking is silent, running is heard. response: how fast you reach your wanted speed
+  stickRun: 0.9,                                                 // touch stick pushed further than this = run
   guardSpeed: 2.5, huntSpeed: 3.2, guardTurn: 4, guardTurnFast: 8, // turn speeds in radians per second
   guardRange: 8, guardAngleDeg: 60, hearRange: 4, guardWait: 0.8,
   lookAroundTime: 2.5, lookTurn: 1.6, investigateMax: 12, repathTime: 0.15,
@@ -28,10 +28,10 @@ const SETTINGS = {
   netFailAlert: 0.5, netGrace: 2, clarity: 3,                    // thrown out of Netrunner: detection jumps to 50%, then 2 s safe
   netLookMouse: 0.0024, netLookTouch: 0.006,                     // radians turned per pixel inside Netrunner
   terminalStand: 1, hackRange: 1.3, padRadius: 0.75,         // pad = 1.5 wide ring
-  stepEvery: 0.4, chatGap: 2.4,
-  cameraPitchDeg: 55, cameraPitchMinDeg: 20, cameraPitchMaxDeg: 80,
+  stepEvery: 0.32, chatGap: 2.4,
+  cameraPitchDeg: 55,                                            // the camera angle never changes, only the zoom
   cameraFov: 35, viewWidth: 30, cameraFollow: 6,
-  mouseSensitivity: 0.005, touchSensitivity: 0.008, invertY: false,
+  invertY: false,
   zoomMinDist: 5, zoomMaxFactor: 2, zoomMaxDist: 60, wheelZoomSpeed: 0.0015, zoomSmooth: 10,   // past ~60 the fog hides everything
   maxStep: 0.1,
 };
@@ -176,10 +176,10 @@ function start() {
   });
   const player = createPlayer();
   scene.add(player);
-  const P = { x: 0, z: 0, vx: 0, vz: 0, face: 0, sneak: false, noisy: false };
+  const P = { x: 0, z: 0, vx: 0, vz: 0, face: 0, noisy: false };
   const nr = createNetrunner();                                    // the maze inside the terminals, with its own scene
 
-  // ---------------------------------------------------------------- camera: orbit, follow and zoom
+  // ---------------------------------------------------------------- camera: fixed angle, follow and zoom
   const camera = new THREE.PerspectiveCamera(S.cameraFov, 1, 0.1, 300);
   const view = { yaw: 0, pitch: deg(S.cameraPitchDeg), dist: 30, baseDist: 30, zoom: 1, zoomGoal: 1 };
   const camTarget = new THREE.Vector3();
@@ -217,7 +217,6 @@ function start() {
   // ---------------------------------------------------------------- mouse and touch on the 3D view
   const pointers = new Map();
   let drag = null, pinch = null;
-  let SENS = { mouse: S.mouseSensitivity, pen: S.mouseSensitivity, touch: S.touchSensitivity };
   const gap = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
   const useTouch = () => document.body.classList.add('touch');
   if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) useTouch();
@@ -238,9 +237,9 @@ function start() {
     if (G.inNet && G.mode === 'play' && !G.hack && e.pointerType === 'mouse') lockPointer();   // click to look around
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* the mouse is about to be locked: no capture needed */ }
-    canvas.classList.add('dragging');
+    canvas.classList.toggle('dragging', G.inNet);
     if (pointers.size === 2 && !G.inNet) { drag = null; pinch = { gap: gap(), zoom: view.zoomGoal }; }
-    else if (pointers.size === 1) drag = { id: e.pointerId, sens: SENS[e.pointerType] || S.mouseSensitivity, type: e.pointerType };
+    else if (pointers.size === 1) drag = { id: e.pointerId, type: e.pointerType };
   });
   canvas.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId);
@@ -254,13 +253,7 @@ function start() {
       }
       return;
     }
-    if (pinch && pointers.size >= 2) {
-      view.zoomGoal = clampZoom(pinch.zoom * (pinch.gap / gap()));
-    } else if (drag && drag.id === e.pointerId) {
-      view.yaw -= dx * drag.sens;
-      view.pitch += (S.invertY ? -dy : dy) * drag.sens;
-      view.pitch = THREE.MathUtils.clamp(view.pitch, deg(S.cameraPitchMinDeg), deg(S.cameraPitchMaxDeg));
-    }
+    if (pinch && pointers.size >= 2) view.zoomGoal = clampZoom(pinch.zoom * (pinch.gap / gap()));   // in the school only the zoom moves
   });
   function endPointer(e) {
     if (!pointers.delete(e.pointerId)) return;
@@ -268,7 +261,7 @@ function start() {
     if (pinch && pointers.size < 2) {
       pinch = null;
       const [id, p] = [...pointers.entries()][0] || [];
-      if (p) drag = { id, sens: SENS[p.type] || S.mouseSensitivity };
+      if (p) drag = { id, type: p.type };
     }
     if (!pointers.size) canvas.classList.remove('dragging');
   }
@@ -308,7 +301,7 @@ function start() {
 
   // ---------------------------------------------------------------- keyboard
   const keys = new Set();
-  const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'KeyC', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+  const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
   const MOVE_CURSOR = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
   window.addEventListener('keydown', (e) => {
     unlockAudio();
@@ -377,7 +370,7 @@ function start() {
   }
 
   // Settings: kept in this browser. Speeds are a percentage of the numbers in SETTINGS.
-  const BASE = { mouse: S.mouseSensitivity, touch: S.touchSensitivity, netMouse: S.netLookMouse, netTouch: S.netLookTouch };
+  const BASE = { netMouse: S.netLookMouse, netTouch: S.netLookTouch };
   const saved = { volume: 100, music: 100, look: 100, invertY: false };
   try {
     const old = JSON.parse(localStorage.getItem('leak.settings')) || {};
@@ -385,9 +378,7 @@ function start() {
   } catch (e) { /* no saved settings */ }
   function applySettings() {
     const k = saved.look / 100;
-    S.mouseSensitivity = BASE.mouse * k; S.touchSensitivity = BASE.touch * k;
     S.netLookMouse = BASE.netMouse * k; S.netLookTouch = BASE.netTouch * k;
-    SENS = { mouse: S.mouseSensitivity, pen: S.mouseSensitivity, touch: S.touchSensitivity };
     S.invertY = saved.invertY;
     setVolume(saved.volume / 100);
     setMusicVolume(saved.music / 100);
@@ -460,7 +451,7 @@ function start() {
     });
     applyClarity();
     const s = keepPlace || LEVEL.stageStarts[keepFiles];
-    Object.assign(P, { x: s.x, z: s.z, vx: 0, vz: 0, face: s.face, sneak: false, noisy: false });
+    Object.assign(P, { x: s.x, z: s.z, vx: 0, vz: 0, face: s.face, noisy: false });
     player.position.set(P.x, 0, P.z);
     player.rotation.y = P.face;
     for (const d of doors) {
@@ -534,11 +525,11 @@ function start() {
     G.mode = 'play';
     if (retry) G.grace = S.netGrace;                               // 2 s to get your bearings: a passing guard cannot catch you at once
     clearChat();
-    const sneakTip = document.body.classList.contains('touch')
-      ? 'Push the stick only a little to sneak. Guards hear footsteps within 4 m.'
-      : 'Hold Shift to sneak. Guards hear footsteps within 4 m.';
-    if (retry) say('GHOST', files ? TEXT.retry : sneakTip);
-    else [...TEXT.intro.slice(afterCutscene ? 1 : 0), sneakTip]   // the cutscene already told the first line
+    const runTip = document.body.classList.contains('touch')
+      ? 'Push the stick all the way to run. Walking is silent, but guards hear you run within 4 m.'
+      : 'Hold Shift to run. Walking is silent, but guards hear you run within 4 m.';
+    if (retry) say('GHOST', files ? TEXT.retry : runTip);
+    else [...TEXT.intro.slice(afterCutscene ? 1 : 0), runTip]   // the cutscene already told the first line
      .forEach((t) => say('GHOST', t));
   }
 
@@ -793,7 +784,7 @@ function start() {
     releaseAll();
     unlockPointer();
     askQuit(false);
-    $('pauseWhere').textContent = $('files').textContent;
+    $('pauseWhere').textContent = `${$('files').textContent} · ${TEXT.quest[G.files]}`;
     $('btnJackOut').hidden = !G.inNet;
     document.body.classList.add('paused');
     showScreen('pause');
@@ -869,20 +860,20 @@ function start() {
 
   // ---------------------------------------------------------------- player
   function updatePlayer(dt) {
-    let side = 0, fwd = 0, sneak = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    let side = 0, fwd = 0, run = keys.has('ShiftLeft') || keys.has('ShiftRight');
     if (!G.hack) {
       if (keys.has('KeyA') || keys.has('ArrowLeft')) side -= 1;
       if (keys.has('KeyD') || keys.has('ArrowRight')) side += 1;
       if (keys.has('KeyW') || keys.has('ArrowUp')) fwd += 1;
       if (keys.has('KeyS') || keys.has('ArrowDown')) fwd -= 1;
-      if (joy && joy.len > 0.15) { side = joy.x; fwd = -joy.y; if (joy.len < S.stickSneak) sneak = true; }
+      if (joy && joy.len > 0.15) { side = joy.x; fwd = -joy.y; if (joy.len > S.stickRun) run = true; }
     }
     const len = Math.hypot(side, fwd);
     if (len > 0) { side /= len; fwd /= len; }
     // W always moves away from the camera.
     const s = Math.sin(view.yaw), c = Math.cos(view.yaw);
     const mx = -s * fwd + c * side, mz = -c * fwd - s * side;
-    const speed = sneak ? S.sneakSpeed : S.walkSpeed;
+    const speed = run ? S.runSpeed : S.walkSpeed;
     const k = Math.min(1, S.response * dt);
     P.vx += (mx * speed - P.vx) * k;
     P.vz += (mz * speed - P.vz) * k;
@@ -892,8 +883,7 @@ function start() {
     const edge = S.platformSize / 2 - S.bodyRadius;
     P.x = THREE.MathUtils.clamp(P.x, -edge, edge);
     if (!isUp()) P.z = THREE.MathUtils.clamp(P.z, -edge, edge);      // upstairs, walls close everything in
-    P.sneak = sneak;
-    P.noisy = !sneak && Math.hypot(P.vx, P.vz) > 1;
+    P.noisy = run && Math.hypot(P.vx, P.vz) > 1;
 
     let want = null;
     if (mx || mz) want = Math.atan2(mx, mz);
@@ -1136,8 +1126,9 @@ function start() {
       : G.hunt ? ['Alarm on', 'search'] : ['Hidden', ''];
     if (st.textContent !== txt) { st.textContent = txt; st.className = cls; }
     const [area] = LEVEL.areas.find(([, x1, x2, z1, z2]) => P.x >= x1 && P.x <= x2 && P.z >= z1 && P.z <= z2);
-    $('files').textContent = `${area} · ${TEXT.goal[G.files][isUp() ? 1 : 0]}`;
-    $('sneak').hidden = !(P.sneak && !G.hack);
+    $('files').textContent = area;
+    showQuest(TEXT.goal[G.files][isUp() ? 1 : 0], guideLeft);
+    $('running').hidden = !(P.noisy && !G.hack);
 
     let prompt = '';
     const tap = document.body.classList.contains('touch') ? 'Tap' : 'Press';
@@ -1169,10 +1160,67 @@ function start() {
     placeCamera();
   }
 
+  // ---------------------------------------------------------------- quest list and guide line
+  let questShown = '';
+  function showQuest(now, metres = Infinity) {                     // now: one short line, metres: how far it still is
+    const line = now[0].toUpperCase() + now.slice(1), far = metres < Infinity ? `${Math.round(metres)} m` : '';
+    const key = `${G.files}|${line}|${far}`;
+    if (key === questShown) return;
+    questShown = key;
+    $('questNow').textContent = line;
+    if (far) { const b = document.createElement('b'); b.textContent = far; $('questNow').append(' ', b); }
+    $('questList').replaceChildren(...TEXT.quest.map((t, i) => {
+      const li = document.createElement('li');
+      li.textContent = t;
+      li.className = i < G.files ? 'done' : i === G.files ? 'now' : '';
+      return li;
+    }));
+  }
+
+  // Gold marks on the floor, like the trail in Netrunner, but along the way you can really walk.
+  const GUIDE = { marks: 12, first: 1.3, gap: 1 };
+  const guideMat = new THREE.MeshBasicMaterial({ color: PALETTE.lantern, transparent: true, opacity: 0.8, depthWrite: false, fog: false });
+  const guideGeo = new THREE.PlaneGeometry(0.3, 0.3).rotateX(-Math.PI / 2);
+  const guide = new THREE.Group();
+  for (let i = 0; i < GUIDE.marks; i++) guide.add(new THREE.Mesh(guideGeo, guideMat));
+  scene.add(guide);
+  let guideLeft = Infinity;                                        // metres to walk on this floor
+  function guideStops() {                                          // the points the line goes through
+    const t = terminals[G.files], to = t ? { x: t.sx, z: t.sz } : exit;
+    if (isUp(to.z) !== isUp()) {                                   // the goal is on the other floor: the nearest stairs that are open
+      const ways = stairs.filter((s) => isUp(s.sz) === isUp()).map((s) => ({ x: s.sx, z: s.sz, far: world.pathLength(P.x, P.z, s.sx, s.sz) }));
+      ways.sort((a, b) => a.far - b.far);
+      return ways.length && ways[0].far < Infinity ? [...guideVia(), ways[0]] : [];
+    }
+    return [...guideVia(), to];
+  }
+  const guideVia = () => {                                         // only the points you have not passed yet
+    const list = (LEVEL.guide[G.files] || []);
+    return isUp() ? [] : list.filter((v) => !v.past(P.x, P.z));
+  };
+  function updateGuide() {
+    const stops = guideStops(), marks = guide.children;
+    let x = P.x, z = P.z, k = 0, next = GUIDE.first, gone = 0, left = 0;
+    for (const s of stops) { left += world.pathLength(x, z, s.x, s.z); x = s.x; z = s.z; }
+    guideLeft = stops.length ? left : Infinity;
+    x = P.x; z = P.z;
+    for (let i = 0, n = 0; i < stops.length && k < marks.length && n < 30; n++) {
+      const s = stops[i], p = world.nextPoint(x, z, s.x, s.z), d = Math.hypot(p.x - x, p.z - z);
+      for (; next <= gone + d && k < marks.length; next += GUIDE.gap, k++) {
+        const f = (next - gone) / d;
+        marks[k].position.set(x + (p.x - x) * f, 0.05, z + (p.z - z) * f);
+      }
+      gone += d; x = p.x; z = p.z;
+      if (d < 0.05 || Math.hypot(s.x - x, s.z - z) < 0.6) i++;     // there: on to the next point
+    }
+    marks.forEach((m, i) => { m.visible = i < k; });
+    guideMat.opacity = Math.floor(G.time * 3) % 2 ? 0.9 : 0.5;     // blinks in steps, as in Netrunner
+  }
+
   // ---------------------------------------------------------------- one Netrunner step (Leak waits meanwhile)
   function updateNet(dt) {
     updateHack(dt);
-    let side = 0, fwd = 0, turn = 0, sneak = keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyC');
+    let side = 0, fwd = 0, turn = 0, run = keys.has('ShiftLeft') || keys.has('ShiftRight');
     if (!G.hack) {
       if (keys.has('KeyA')) side -= 1;
       if (keys.has('KeyD')) side += 1;
@@ -1180,10 +1228,10 @@ function start() {
       if (keys.has('KeyS') || keys.has('ArrowDown')) fwd -= 1;
       if (keys.has('ArrowLeft')) turn += 1;                        // arrow keys turn, for playing without a mouse
       if (keys.has('ArrowRight')) turn -= 1;
-      if (joy && joy.len > 0.15) { side = joy.x; fwd = -joy.y; if (joy.len < S.stickSneak) sneak = true; }
+      if (joy && joy.len > 0.15) { side = joy.x; fwd = -joy.y; if (joy.len > S.stickRun) run = true; }
     }
-    P.sneak = sneak;
-    const events = nr.update(dt, { fwd, side, turn, sneak, frozen: !!G.hack });
+    P.noisy = run && !!(fwd || side);
+    const events = nr.update(dt, { fwd, side, turn, run, frozen: !!G.hack });
     for (const e of events) {
       if (e.type === 'step') sfx.step();
       else if (e.type === 'hear') sfx.hear();
@@ -1207,7 +1255,8 @@ function start() {
     const el = $('status');
     if (el.textContent !== txt) { el.textContent = txt; el.className = cls; }
     $('files').textContent = `${nr.summary()} · Clarity ${G.clarity}`;
-    $('sneak').hidden = !(P.sneak && !G.hack);
+    showQuest(`floor ${nr.floor}: ${nr.task()}`);
+    $('running').hidden = !(P.noisy && !G.hack);
     let prompt = '';
     const tap = isTouch() ? 'Tap' : 'Press';
     if (!G.hack) {
@@ -1253,6 +1302,7 @@ function start() {
     if (G.mode === 'start' || G.mode === 'credits') return;                                   // the menu covers everything: nothing to draw
     if (G.mode === 'cutscene') {                                      // its own clock: 60 seconds also on a slow computer
       placeCamera();
+      guide.visible = false;
       cutscene.update(cutDt);
       updateArt(now / 1000);
       showFronts(cutscene.playing ? cutscene.camera : camera);
@@ -1266,6 +1316,7 @@ function start() {
       if (G.inNet) updateNetHud();
     } else if (G.mode === 'play') {
       updateGame(dt);
+      updateGuide();
       updateHud();
     }
     if (G.inNet) {                                                    // inside the terminal: draw the maze instead
@@ -1278,6 +1329,7 @@ function start() {
       d.obj.position.y -= dt * 2.5;
       if (d.obj.position.y < -d.h - 0.1) d.obj.visible = false;
     }
+    guide.visible = G.mode === 'play' || G.mode === 'pause';
     syncObjects();
     updateCamera(dt);
     updateArt(now / 1000);

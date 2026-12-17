@@ -14,11 +14,11 @@ import { FLOORS } from './floors.js';
 
 // Every number from the Designer's floor rules, in one place.
 export const NR = {
-  radius: 0.4, eyeHeight: 1.6, sneakEye: 1.1, walkSpeed: 5, sneakSpeed: 2.5, keyTurn: 2.2, maxStep: 0.15,
-  seenDanger: 0.2, dangerDecay: 0.04, hearRange: 3.5, stepEvery: 0.45,   // danger per second while seen / drop when hidden
+  radius: 0.4, eyeHeight: 1.6, walkSpeed: 3.5, runSpeed: 5.5, keyTurn: 2.2, maxStep: 0.15,
+  seenDanger: 0.2, dangerDecay: 0.04, hearRange: 3.5, stepEvery: 0.36,   // danger per second while seen / drop when hidden
   puzzleCost: { normal: 0.07, risky: 0.25, reset: 0.04 },               // the hole lock's puzzle
   gearReach: 1, holeReach: 1, useReach: 1.9, takedownReach: 2.4,
-  bot: { speed: 2, chase: 3.2, view: 8, chaseView: 14, half: 0.5, catch: 1.1, loseSight: 2.5, search: 2.5, wait: 0.8, sneakView: 0.6 },
+  bot: { speed: 2, chase: 3.2, view: 8, chaseView: 14, half: 0.5, catch: 1.1, loseSight: 2.5, search: 2.5, wait: 0.8, walkView: 0.6 },
   ids: { view: 10, half: 0.44, swing: Math.PI / 4, period: 8 },
   belt: 3,
   fire: { on: 2, off: 2, warn: 0.4, hit: 0.3, reach: 0.6, immune: 1 },
@@ -269,11 +269,11 @@ export function createNetrunner() {
     if (b.mood === 'patrol') ev.push({ type: 'hear' });
     Object.assign(b, { mood: 'search', tx: x, tz: z, wait: NR.bot.search, next: null });
   }
-  function updateBot(b, dt, sneak, ev) {
+  function updateBot(b, dt, run, ev) {
     const B = NR.bot, vx = S.x - b.x, vz = S.z - b.z, d = Math.hypot(vx, vz) || 1e-3;
     const chasing = b.mood === 'chase', ahead = (vx * Math.sin(b.a) + vz * Math.cos(b.a)) / d;
     const clear = !sightBlocked(b.x, b.z, S.x, S.z);
-    const sees = clear && (chasing ? d < B.chaseView && ahead > 0 : ahead > Math.cos(B.half) && d < B.view * (sneak ? B.sneakView : 1));
+    const sees = clear && (chasing ? d < B.chaseView && ahead > 0 : ahead > Math.cos(B.half) && d < B.view * (run ? 1 : B.walkView));
     if (sees) {
       S.seen = true;
       S.danger += NR.seenDanger * dt;
@@ -517,6 +517,13 @@ export function createNetrunner() {
     victim,
 
     // What the HUD shows.
+    task() {                                                        // what to do now, for the quest list
+      if (S.file) return S.file.taken ? 'run to the hole' : 'take the file';
+      if (S.hole.open) return 'drop through the hole';
+      const left = gearsLeft();
+      if (left) return left === 1 ? 'find the gear' : `find ${left} gears`;
+      return S.F.puzzle != null ? "crack the hole's lock" : 'go to the hole';
+    },
     summary() {
       const F = S.F;
       if (S.file) return `Floor 1: ${F.name} · ${S.file.taken ? `${Math.max(0, Math.ceil(S.timer))} s left` : 'take the file'}`;
@@ -546,7 +553,7 @@ export function createNetrunner() {
       return '';
     },
 
-    // One step. input: { fwd, side, turn, sneak, frozen }. Returns events: step, hear, chase, gear, cage, ready, hit,
+    // One step. input: { fwd, side, turn, run, frozen }. Returns events: step, hear, chase, gear, cage, ready, hit,
     // shot, trap, alarm, win and lose.
     update(dt, input) {
       const ev = [];
@@ -555,13 +562,13 @@ export function createNetrunner() {
       S.stun = Math.max(0, S.stun - dt);
       S.immune = Math.max(0, S.immune - dt);
       if (!S.over) {
-        const frozen = input.frozen || S.stun > 0, sneak = !!input.sneak, moving = !frozen && (input.fwd || input.side);
+        const frozen = input.frozen || S.stun > 0, run = !!input.run, moving = !frozen && (input.fwd || input.side);
         if (!frozen) {
           S.yaw += (input.turn || 0) * NR.keyTurn * dt;
           let f = input.fwd || 0, r = input.side || 0;
           const len = Math.hypot(f, r);
           if (len > 1) { f /= len; r /= len; }
-          const sp = sneak ? NR.sneakSpeed : NR.walkSpeed, sy = Math.sin(S.yaw), cy = Math.cos(S.yaw);
+          const sp = run ? NR.runSpeed : NR.walkSpeed, sy = Math.sin(S.yaw), cy = Math.cos(S.yaw);
           let mx = (-sy * f + cy * r) * sp * dt, mz = (-cy * f - sy * r) * sp * dt;
           for (const b of S.belts) {                                   // belts push you sideways
             if (Math.abs(S.x - b.x) < b.len / 2 && Math.abs(S.z - b.z) < b.w / 2) mx += b.dir * NR.belt * dt;
@@ -570,7 +577,7 @@ export function createNetrunner() {
           const steps = Math.max(1, Math.ceil(Math.hypot(mx, mz) / NR.maxStep));
           for (let s = 0; s < steps; s++) { S.x += mx / steps; S.z += mz / steps; collide(S, NR.radius); }
         }
-        if (moving && !sneak) {                                       // footsteps: bots close by come to look
+        if (moving && run) {                                          // loud footsteps: bots close by come to look
           S.stepT -= dt;
           if (S.stepT <= 0) {
             S.stepT = NR.stepEvery;
@@ -579,7 +586,7 @@ export function createNetrunner() {
           }
         }
         S.seen = false;
-        for (const b of S.bots) if (!b.dead) updateBot(b, dt, sneak, ev);
+        for (const b of S.bots) if (!b.dead) updateBot(b, dt, run, ev);
         updateEyes(dt);
         updateFires(dt, ev);
         updateBugs(dt, ev);
@@ -595,8 +602,7 @@ export function createNetrunner() {
         else if (!S.seen) S.danger = Math.max(0, S.danger - NR.dangerDecay * dt);
         if (S.hole.open && dist(S.x, S.z, S.hole.x, S.hole.z) < NR.holeReach) ev.push({ type: 'win' });
         if (ev.some((e) => e.type === 'lose' || e.type === 'win')) S.over = true;
-        const eye = sneak ? NR.sneakEye : NR.eyeHeight;
-        camera.position.set(S.x, camera.position.y + (eye + (moving ? Math.sin(S.t * 9) * 0.05 : 0) - camera.position.y) * Math.min(1, dt * 12), S.z);
+        camera.position.set(S.x, camera.position.y + (NR.eyeHeight + (moving ? Math.sin(S.t * 9) * 0.05 : 0) - camera.position.y) * Math.min(1, dt * 12), S.z);
       }
       tint.copy(LANTERN).lerp(DANGER, Math.min(1, S.danger) * 0.8);
       lantern.color.copy(tint);

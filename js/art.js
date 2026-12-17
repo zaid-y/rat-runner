@@ -1067,7 +1067,7 @@ export function createScreen(w = 2) {
 
 // ---------------------------------------------------------------- enemies and traps
 
-// The models in models/ were made with Tripo. All of them have bones (no ready-made animations), and the
+// The models in models/ were made with Tripo. All but the head of the school have bones (no ready-made animations), and the
 // code turns those bones: see joint() and the pose functions below.
 // They load before the game starts. Each keeps its own colours, but gets big pixels and the stepped light.
 // Each model loads on its own. If one fails (missing file, no internet, broken file), it becomes null, a warning goes
@@ -1097,8 +1097,8 @@ const loadModel = async (file) => {
     return null;
   }
 };
-const [HAMSTER, CAT, LIZARD, GUNNER, FLY, IDS_MAN] = await Promise.all(
-  ['hamster', 'guard-cat', 'captcha-lizard', 'gunner', 'fly', 'ids-man'].map(loadModel));
+const [HAMSTER, CAT, LIZARD, GUNNER, FLY, IDS_MAN, HEAD] = await Promise.all(
+  ['hamster', 'guard-cat', 'captcha-lizard', 'gunner', 'fly', 'ids-man', 'head'].map(loadModel));
 
 // A model in a group scaled to size. Add eyes and lights to it in the model's own units.
 function modelRig(model, size) {
@@ -1644,6 +1644,12 @@ export function createStudent() {
 export function createHead() {
   const root = new THREE.Group();
   root.name = 'head';
+  if (HEAD) {                                                         // a rat in a suit, no bones: it only stands and turns
+    const body = modelRig(HEAD, 1.7);
+    body.traverse((o) => { o.castShadow = o.receiveShadow = false; });
+    root.add(body);
+    return root;
+  }
   for (const x of [-0.13, 0.13]) root.add(block(MAT.cloth, 0.18, 0.75, 0.2, x, 0.375, 0));
   root.add(block(MAT.cloth, 0.6, 0.62, 0.32, 0, 1.04, 0), block(MAZE_MAT.paper, 0.2, 0.5, 0.02, 0, 1.08, 0.165), block(MAZE_MAT.redMetal, 0.07, 0.42, 0.02, 0, 1.08, 0.18));   // jacket, shirt, tie
   for (const x of [-0.37, 0.37]) root.add(block(MAT.cloth, 0.14, 0.58, 0.18, x, 1.03, 0.02), block(MAT.stone, 0.12, 0.1, 0.14, x, 0.7, 0.02));   // arms and hands

@@ -54,8 +54,8 @@ The mazes inside the computers stay black stone.
    and flat materials with no metal or gloss.
 6. **Characters.** Few colours, simple shapes, dark clothes, and one bright detail: a lamp, a visor or a badge.
    Keep them as 3D models, not flat pictures, because the player must see which way a guard is looking.
-   The player (hamster), the guards (police cat) and four maze enemies (lizard, cowboy dog, robot fly, man in a suit) are Tripo models in `models/`. They keep their own
-   colours, with a 256-pixel picture, hard pixel edges and the same stepped light. They all have bones, moved by code in `js/art.js`.
+   The player (hamster), the guards (police cat), the head of the school (rat in a suit, no bones) and four maze enemies (lizard, cowboy dog, robot fly, man in a suit) are Tripo models in `models/`. They keep their own
+   colours, with a 256-pixel picture, hard pixel edges and the same stepped light. The others all have bones, moved by code in `js/art.js`.
 7. **Very little on screen.** Thin flat bars at the bottom centre, no boxes or rounded panels.
    Text in a pixel font (Pixelify Sans from Google Fonts, with `monospace` as fallback).
 
