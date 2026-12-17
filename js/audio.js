@@ -57,12 +57,13 @@ function noise(dur, vol, freq) {
   src.stop(t + dur + 0.05);
 }
 
-// Songs, from the music folder. level: the files are loud, so the one under the game is turned down until you can still
-// hear voices and footsteps. A song is only downloaded when it is needed.
+// Songs, from the music folder. level: the files are loud, so the one under the game is turned down, and every
+// song steps back while somebody talks. A song is only downloaded when it is needed.
 const SONGS = {
-  ingame: { file: 'ingame.mp3', level: 0.1, loop: true },
-  ending: { file: 'ending.mp3', level: 0.4, loop: false },
+  ingame: { file: 'ingame.mp3', level: 0.45, loop: true },
+  ending: { file: 'ending.mp3', level: 0.7, loop: false },
 };
+const DUCK = 0.4;                                 // how much of a song is left while somebody talks
 const FADE = 0.4;                                 // how gently a song changes loudness, in seconds
 
 export function loadSong(name) {
@@ -82,9 +83,9 @@ export function music(name, loud = 1) {
   if (name) loadSong(name);
   for (const [key, s] of Object.entries(SONGS)) {
     if (!s.el) continue;
-    const goal = key === name ? s.level * loud * volume * musicVolume : 0;
+    const goal = key === name ? s.level * loud * volume * musicVolume * (ctx.currentTime < talkUntil ? DUCK : 1) : 0;
     if (goal !== s.goal) { s.goal = goal; s.gain.gain.setTargetAtTime(goal, ctx.currentTime, FADE); s.quietAt = ctx.currentTime + FADE * 5; }
-    if (key === name) { if (!s.on) { s.on = true; s.el.play().catch(() => {}); } }       // a missing file: the game stays silent
+    if (key === name) { if (!s.on) { s.on = true; s.el.play().catch(() => setTimeout(() => { s.on = false; }, 2000)); } }   // try again later
     else if (s.on && ctx.currentTime > s.quietAt) { s.on = false; s.el.pause(); }
   }
 }
@@ -111,8 +112,10 @@ export function speechTimes(text, max = Infinity) {
   return last > max ? times.map((x) => x * max / last) : times;
 }
 
+let talkUntil = 0;                                // when the one who is talking will be done
 let voice = null;                                 // the gain of whoever is talking: only one at a time
 export function hush() {
+  talkUntil = 0;
   if (!voice) return;
   voice.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
   voice = null;
@@ -123,12 +126,14 @@ export function speak(who, text, { times = speechTimes(text), limit = Infinity, 
   const v = VOICES[who];
   if (!v || !ready()) return;
   voice = ctx.createGain();
+  voice.gain.value = 1.8;
   voice.connect(out);
   const [pitch, shape, vol] = v;
   let last = -1;
   [...text.toLowerCase()].forEach((c, i) => {
     if (!/[a-z0-9]/.test(c) || times[i] > limit || times[i] - last < 0.085) return;     // about every second letter
     last = times[i];
+    talkUntil = ctx.currentTime + delay + last + 0.3;
     const f = pitch * ('aeiou'.includes(c) ? 0.84 : 1 + (c.charCodeAt(0) % 5) * 0.06);  // vowels "bip", the rest "pip"
     tone(f, 0.06, shape, vol, f * 1.25, delay + times[i], voice);
   });
