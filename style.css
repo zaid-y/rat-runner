@@ -410,6 +410,12 @@ body.hacking #quest { display: none; }     /* the puzzle is there */
 #qte.hot { border-color: #e6ecf8; }
 #qte.hot #qteZone { background: #8fa6cc; }
 #qte.hot #qteLine { background: #fff; }
+#qte.ok { border-color: #fff; animation: qteok 0.45s steps(3); }  /* opened: the bar lights up and pops */
+#qte.ok #qteZone { background: #e6ecf8; }
+@keyframes qteok {
+  from { scale: 1.15; }
+  to { scale: 1; }
+}
 
 #marks .aim {
   padding: 0 7px;
@@ -745,6 +751,11 @@ body.net #btnFire { display: block; }
 }
 
 body.net:not(.hacking) #crosshair { display: block; }
+#crosshair.hit { animation: hitmark 0.15s steps(2); }            /* a shot landed */
+@keyframes hitmark {
+  from { scale: 1.8; filter: brightness(3); }
+  to { scale: 1; }
+}
 
 .touchonly {
   display: none;

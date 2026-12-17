@@ -852,6 +852,7 @@ function start() {
     const { d, t, at, w } = G.sync, p = t / GHOST.qte.sweep;
     if (p < at) { missLock(SAYS.early); return; }
     if (p > at + w) { missLock(SAYS.late); return; }
+    G.qteDone = { at, w, p, left: 0.45 };                          // the bar stays a moment, lit, and pops
     endLock();
     openLocks(d.after);
     G.team.doors++;
@@ -905,9 +906,18 @@ function start() {
     netFriend.go(at.x, 1.4, at.z);
     remark(SAYS.decoy);
   }
+  // Juice: the crosshair pops white when a shot lands.
+  function hitMark() {
+    const c = $('crosshair');
+    c.classList.remove('hit');
+    void c.offsetWidth;                                           // starts the animation again
+    c.classList.add('hit');
+  }
   function handleBossKill() {
     sfx.stun();
+    G.slowT = 0.5;                                                // a moment in slow motion as it falls
     screenFx('pulse');
+    nr.shake();
     sayNow('GHOST', SAYS.bossKill || 'Watchdog is down! The hole is open — go!');
   }
   function netEmp() {
@@ -941,6 +951,7 @@ function start() {
     remark(SAYS.bossSurge || ['Overclocked! Double damage and no gunfire heat!']);
   }
   function updateTeam(dt) {
+    if (G.qteDone) G.qteDone.left -= dt;
     G.rest = Math.max(0, G.rest - dt);
     const j = G.job;
     if (j && !j.started) { if (friend.there) { j.started = true; j.start(); } }
@@ -959,13 +970,15 @@ function start() {
   }
   // The QTE bar while a lock is open: where the line is, and Ghost's zone.
   function showQte() {
-    const s = G.sync, bar = $('qte');
-    bar.hidden = !s;
-    if (!s) return;
-    $('qteZone').style.left = `${s.at * 100}%`;
-    $('qteZone').style.width = `${s.w * 100}%`;
-    $('qteLine').style.left = `${Math.max(0, Math.min(1, s.t / GHOST.qte.sweep)) * 100}%`;
-    bar.classList.toggle('hot', s.inZone);
+    const s = G.sync, ok = !s && G.qteDone && G.qteDone.left > 0 ? G.qteDone : null, bar = $('qte');
+    bar.hidden = !s && !ok;
+    bar.classList.toggle('ok', !!ok);
+    if (!s && !ok) return;
+    const { at, w } = s || ok;
+    $('qteZone').style.left = `${at * 100}%`;
+    $('qteZone').style.width = `${w * 100}%`;
+    $('qteLine').style.left = `${Math.max(0, Math.min(1, s ? s.t / GHOST.qte.sweep : ok.p)) * 100}%`;
+    bar.classList.toggle('hot', !!s && s.inZone);
   }
   // The face at the bottom left: dim when it is gone, how rested it is, and what Q would do now.
   let chipShown = '';
@@ -1561,9 +1574,9 @@ function start() {
     for (const e of events) {
       if (e.type === 'step') sfx.step();
       else if (e.type === 'shoot') sfx.shoot();
-      else if (e.type === 'hitEnemy') sfx.hitEnemy();
-      else if (e.type === 'stun') { sfx.stun(); if (e.kind === 'dog') sayNow('GHOST', 'It is stunned for 5 seconds. Go!'); }
-      else if (e.type === 'dogStun') { sfx.stun(); sayNow('GHOST', 'It is dazed for 3 seconds. Go!'); }
+      else if (e.type === 'hitEnemy') { sfx.hitEnemy(); hitMark(); }
+      else if (e.type === 'stun') { sfx.stun(); hitMark(); if (e.kind === 'dog') sayNow('GHOST', 'It is stunned for 5 seconds. Go!'); }
+      else if (e.type === 'dogStun') { sfx.stun(); hitMark(); sayNow('GHOST', 'It is dazed for 3 seconds. Go!'); }
       else if (e.type === 'dogKill') handleBossKill();
       else if (e.type === 'hear') sfx.hear();
       else if (e.type === 'chase') sfx.alarm();
@@ -1687,7 +1700,8 @@ function start() {
 
   let last = performance.now(), drawn = 0;
   renderer.setAnimationLoop((now) => {
-    const dt = Math.min(Math.max(0, (now - last) / 1000), S.maxStep);
+    let dt = Math.min(Math.max(0, (now - last) / 1000), S.maxStep);
+    if (G.slowT > 0) { G.slowT -= dt; dt *= 0.3; }                // slow motion (the boss falling)
     const cutDt = Math.min(0.5, Math.max(0, (now - last) / 1000));
     last = now;
     updateMusic();

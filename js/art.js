@@ -2072,14 +2072,16 @@ export function createStudent() {
   const rig = new THREE.Group();
   root.add(rig);
   root.userData.setHead = () => {};
+  root.userData.sit = () => {};
   if (!HAMSTER) {
     rig.add(block(MAT.cloth, 0.8, 0.82, 0.7, 0, 0.41, 0), block(MAT.lantern, 0.7, 0.4, 0.6, 0, 1.02, 0));
     animate(root, walker(root, rig, 0.06, 0));
     return root;
   }
-  const body = modelRig(HAMSTER, 1.3), bone = body.getObjectByName('head');
+  const body = modelRig(HAMSTER, 1.3), bone = body.getObjectByName('head'), seat = new THREE.Group();
   body.traverse((o) => { o.castShadow = o.receiveShadow = false; });  // like the player: no speckles in a close-up
-  rig.add(body);
+  seat.add(body);
+  rig.add(seat);
   const down = joint(body, 'head', 'x'), side = joint(body, 'head', 'y'), rest = bone.quaternion.clone(), back = rest.clone().invert();
   root.userData.setHead = (d, s) => {                                 // both turns start from the resting pose, so put them together
     side(s);
@@ -2087,9 +2089,20 @@ export function createStudent() {
     down(d);
     bone.quaternion.premultiply(q);
   };
-  animate(root, walker(root, rig, 0.06, 0, twoLegs(body, 0.9, 0.5)));
+  // sit(true): on a school chair (seat 0.45 high), thighs flat forward and the feet hanging. Put the root on the chair.
+  const legs = twoLegs(body, 0.9, 0.5), knees = ['thighL', 'thighR', 'shinL', 'shinR'].map((n) => joint(body, n));
+  let seated = false;
+  root.userData.sit = (on) => {
+    seated = !!on;
+    seat.position.set(0, seated ? SIT.lift : 0, seated ? SIT.back : 0);
+  };
+  animate(root, walker(root, rig, 0.06, 0, (step, amount) => {
+    if (!seated) { legs(step, amount); return; }
+    knees.forEach((bend, i) => bend(i < 2 ? -SIT.thigh : SIT.shin));
+  }));
   return root;
 }
+const SIT = { lift: 0.24, back: 0.05, thigh: 1.45, shin: 1.45 };
 
 export function createHead() {
   const root = new THREE.Group();

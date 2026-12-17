@@ -188,7 +188,7 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
   const morning = { // The students in the yard look up, all of them
     enter() {
       daylight(1.1, DUSK);
-      cast.students.forEach((s, i) => put(s, -3 + (i % 3) * 3 + (i > 2 ? 0.7 : -0.7), i > 2 ? -3.2 : -5.2, 0.25 - (i % 3) * 0.25));
+      cast.students.forEach((s, i) => s.userData.sit(false) || put(s, -3 + (i % 3) * 3 + (i > 2 ? 0.7 : -0.7), i > 2 ? -3.2 : -5.2, 0.25 - (i % 3) * 0.25));
       put(cast.head, 0.4, -11, PI);                                  // the head of the school turns away
       lampAt(0, 0, 2.6, -7, 7, 9);
       cue(0.6, () => sfx.message()); cue(1, () => sfx.message()); cue(1.5, () => sfx.message());
@@ -328,7 +328,8 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
     const xs = [-19.8, -22, -17.6];
     cast.students.forEach((s, i) => {
       const x = xs[i % 3], z = i > 2 ? -21.5 : -24;
-      put(s, x, z + 0.95, PI);
+      put(s, x, z + 0.4, PI);                                         // on the chair pushed under the desk
+      s.userData.sit(true);
       s.userData.setHead(0.35, 0);
       const d = cast.screens[i];
       d.visible = true;
@@ -342,7 +343,7 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
       enter() {
         daylight(1, DUSK);
         put(cast.head, 0, -11.2, 0);
-        cast.students.forEach((s, i) => put(s, -3 + (i % 3) * 3 + (i > 2 ? 0.7 : -0.7), i > 2 ? -3.2 : -5.2, PI));
+        cast.students.forEach((s, i) => s.userData.sit(false) || put(s, -3 + (i % 3) * 3 + (i > 2 ? 0.7 : -0.7), i > 2 ? -3.2 : -5.2, PI));
         lampAt(0, 0, 2.6, -9.4, 9, 9);
         sfx.hum();
         cue(0.8, () => sfx.choice());
