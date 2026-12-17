@@ -28,11 +28,24 @@ Measured from the reference screenshots.
 Most of the screen stays in the first row. Use the last four rarely, so they stand out.
 Do not use bright yellow, cyan or green.
 
+The school has its own paint, so it can be recognised as a school. It is dusty, and only bright near a light:
+
+| Use | Colour |
+| --- | --- |
+| Plaster walls above, posts and clock tower | `#c4b38c` |
+| Lower half of the walls, signs | `#3f5f86` |
+| Roofs, every second locker | dark red |
+| Doors, desks, chairs, classroom floor | wood, `#7d5229` to `#a8743f` |
+| Grass, trees | `#3d5733` `#527a43` |
+| School bus | dark orange-yellow, the only yellow thing |
+
+The mazes inside the computers stay black stone.
+
 ## Rules
 
 1. **Big pixels.** Draw the 3D view small, about 270 pixels high, and scale it up with hard edges
    (`image-rendering: pixelated`). Turn antialias off. If guards become hard to read, try 360.
-2. **Stone walls.** Large blocks with cut corners, uneven sizes and wide black gaps, in shifted rows like bricks.
+2. **Stone walls** (in the mazes; the school has painted plaster, windows and brick). Large blocks with cut corners, uneven sizes and wide black gaps, in shifted rows like bricks.
    Each block is one flat colour. No cracks, noise or shine.
 3. **Light in steps.** Stone changes between the three wall colours in clear steps as it gets further from a light.
    No smooth gradients. The player carries the main light, and terminals and guards have small ones.
@@ -45,6 +58,12 @@ Do not use bright yellow, cyan or green.
    colours, with a 256-pixel picture, hard pixel edges and the same stepped light. They all have bones, moved by code in `js/art.js`.
 7. **Very little on screen.** Thin flat bars at the bottom centre, no boxes or rounded panels.
    Text in a pixel font (Pixelify Sans from Google Fonts, with `monospace` as fallback).
+
+## Big school pieces
+
+The clock tower front, gate sign, bus, chair, lockers and blackboard are made with the modelling tool sculta.
+Change `models/src/school.sculta`, then build `models/school.glb` with the command at the top of that file.
+Wall, floor and door pictures are drawn in code, in `js/art.js`.
 
 ## Where we differ from the reference
 

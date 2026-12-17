@@ -619,6 +619,87 @@ button.alt {
   #btnNew { font-size: 38px; }
 }
 
+/* ---------- opening cutscene ---------- */
+
+#cutscene {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: 4;
+}
+
+#cutDark {
+  position: absolute;
+  inset: 0;
+  background: #000;
+}
+
+#cutscene .bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 12vh;
+  background: #000;
+  transition: transform 1.2s;
+}
+
+#cutscene .top { top: 0; }
+#cutscene .bottom { bottom: 0; }
+#cutscene.open .top { transform: translateY(-100%); }
+#cutscene.open .bottom { transform: translateY(100%); }
+
+#cutWords {
+  position: absolute;
+  left: 50%;
+  bottom: calc(12vh + 12px);
+  transform: translateX(-50%);
+  width: min(720px, 90vw);
+  margin: 0;
+  text-align: center;
+  font-size: clamp(18px, 3.4vh, 30px);
+  line-height: 1.3;
+  color: #fff;
+  text-shadow: 2px 2px 0 #000, -1px 0 0 #000, 0 -1px 0 #000;
+}
+
+#cutWords b {
+  display: block;
+  font-size: 0.65em;
+  letter-spacing: 2px;
+  color: #d1b488;
+}
+
+#cutWords.ghost b { color: #8fa6cc; }
+#cutWords.guard b { color: #c0584a; }
+
+#cutTitle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 20vh;
+  margin: 0;
+  text-align: center;
+  font: 600 min(20vw, 24vh) / 1 'Handjet', 'Pixelify Sans', monospace;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 4px 4px 0 #000;
+}
+
+#cutTitle b {
+  font-weight: inherit;
+  color: #ffd792;
+}
+
+#btnSkipCut {
+  position: absolute;
+  right: 14px;
+  bottom: calc(6vh - 18px);
+  padding: 7px 14px;
+  font-size: 14px;
+  background: none;
+  border-color: #323134;
+}
+
 /* ---------- pause menu: same look as the title menu, over the game ---------- */
 
 body.paused #hud { visibility: hidden; }

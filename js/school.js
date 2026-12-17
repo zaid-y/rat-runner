@@ -33,6 +33,17 @@ const rack = (x, z, w, d) => ({ kind: 'rack', x, z, w, d, h: H });
 // The second floor, in ground floor numbers. up() moves things there.
 const UP = -60, up = (list) => list.map((o) => ({ ...o, z: o.z + UP }));
 
+// look: what a wall is made of, see createProp in art.js. None = painted plaster with windows.
+const brick = (list) => list.map((o) => ({ ...o, look: 'brick' }));
+// The same floors on both storeys.
+const floors = [
+  { kind: 'wood', x: 0.5, z: -22, w: 51, d: 8 },                       // the rooms
+  { kind: 'tile', x: 0, z: -16.1, w: 54, d: 3.7 },                     // the corridor
+];
+// Only to look at: you can walk through these, so they stand flat against a wall. See createPiece in art.js.
+const lockers = (x) => ({ kind: 'lockers', x, z: -17.79 });
+const blackboard = (x) => ({ kind: 'blackboard', x, z: -25.79 });
+
 export const SCHOOL = {
   wallHeight: H,
   navBounds: { x1: -30, z1: -87, x2: 30, z2: 28 },
@@ -46,9 +57,9 @@ export const SCHOOL = {
   ],
 
   walls: [
-    ...hWall(22, -29.2, 29.2, [[-21.4, -15.4]]),       // street wall with the gate
-    ...vWall(-29, -14.3, 22), ...vWall(29, -14.3, 22),
-    ...hWall(-14.3, -29, -27), ...hWall(-14.3, 27, 29), // close the gap between the yard wall and the building
+    ...brick(hWall(22, -29.2, 29.2, [[-21.4, -15.4]])),       // street wall with the gate
+    ...brick([...vWall(-29, -14.3, 22), ...vWall(29, -14.3, 22)]),
+    ...brick([...hWall(-14.3, -29, -27), ...hWall(-14.3, 27, 29)]), // close the gap between the yard wall and the building
     ...hWall(-26, -25.2, 26.2),                        // back of the building
     ...hWall(-18, -27, 27, [[-21, -19], [-9, -7], [-3, -1], [4, 6], [17, 19], [22.5, 24.5]]),   // room doors
     ...vWall(-25, -26, -18), ...vWall(-15, -26, -18, [[-23, -21]]), ...vWall(-5, -26, -18), ...vWall(1, -26, -18),
@@ -68,22 +79,23 @@ export const SCHOOL = {
     ...hWall(-14.3, -27, 27, [[-26.5, -23.5], [-20, -17], [-4, 2], [12, 15]]).map((w) => ({ ...w, h: 1.2 })),  // corridor wall
     bush(13.5, 7), bush(5.2, 6.5), bush(-2.3, 5.5), bush(-9.3, 5.5),
     { kind: 'booth', x: -9, z: 18.5, w: 3, d: 3, h: H },
-    { x: -6.5, z: -7, w: 2.5, d: 1, h: 1.2 }, { x: 6.5, z: -7, w: 2.5, d: 1, h: 1.2 },   // planters on the flag square
+    { x: -6.5, z: -7, w: 2.5, d: 1, h: 1.2, look: 'brick' }, { x: 6.5, z: -7, w: 2.5, d: 1, h: 1.2, look: 'brick' },   // planters on the flag square
     tree(-10, 7), tree(-4, 9), tree(1, 5),
     cabinet(-24.3, -22, 0.8, 3),                       // Classroom
     cabinet(-10, -22, 4, 0.8),                         // Staff room
-    cabinet(20.3, -23.5, 0.8, 3), { x: 15, z: -21, w: 5, d: 0.8, h: 1.2 },   // School office: shelf and counter
+    cabinet(20.3, -23.5, 0.8, 3), { x: 15, z: -21, w: 5, d: 0.8, h: 1.2, look: 'wood' },   // School office: shelf and counter
     ...up([
       ...hWall(-14.3, -27, 27).map((w) => ({ ...w, h: 1.2 })),                   // balcony wall, no gaps
       rack(-23.6, -21.5, 0.8, 4), rack(-16.6, -24.5, 0.8, 2), rack(-18.5, -20.6, 2.6, 0.8),   // Server room
       cabinet(-12.6, -20.6, 3, 0.8), cabinet(-9.5, -23.2, 4, 0.8),               // Document room
-      { x: 4.6, z: -21.6, w: 3, d: 0.9, h: 1.2 },                                // Head's office: the big desk
-      { x: 15.5, z: -21.6, w: 5, d: 0.8, h: 1.2 },                               // Lab bench
+      { x: 4.6, z: -21.6, w: 3, d: 0.9, h: 1.2, look: 'wood' },                                // Head's office: the big desk
+      { x: 15.5, z: -21.6, w: 5, d: 0.8, h: 1.2, look: 'wood' },                               // Lab bench
     ]),
   ],
 
   // Props block movement but not sight.
   props: [
+    { kind: 'bus', x: -9, z: 27.2, w: 7.2, d: 2.3, h: 2.3 },                      // parked in the street
     { kind: 'flagpole', x: 0, z: -8, w: 1.4, d: 1.4, h: 7 },
     { kind: 'podium', x: 0, z: -10.2, w: 1.4, d: 0.8, h: 0.9 },
     { kind: 'speaker', x: -3, z: -10.2, w: 0.6, d: 0.6, h: 1.7 }, { kind: 'speaker', x: 3, z: -10.2, w: 0.6, d: 0.6, h: 1.7 },
@@ -99,9 +111,20 @@ export const SCHOOL = {
 
   // Flat areas drawn on the ground. No collisions.
   ground: [
+    { kind: 'grass', x: 0, z: 3.9, w: 58, d: 36 },
+    { kind: 'road', x: 0, z: 29.5, w: 100, d: 9 },
+    { kind: 'path', x: -18.4, z: 23.6, w: 6, d: 2.8 },
+    ...floors, ...up(floors),
     { kind: 'path', x: -18.4, z: 4, w: 4.8, d: 36 },
     { kind: 'path', x: 0, z: -8, w: 24, d: 11 },
     { kind: 'field', x: 16, z: 9.5, w: 20, d: 18 },
+  ],
+
+  decor: [
+    { kind: 'front', x: 0.5, z: -27.2 }, { kind: 'front', x: 0.5, z: -27.2 + UP },
+    { kind: 'arch', x: -18.4, z: 22 },
+    blackboard(-19.8), blackboard(5.2), ...[-15.2, -12.7, 10.2, 12.7].map(lockers),
+    ...up([blackboard(15.5), ...[-12.7, 10.2, 14].map(lockers)]),
   ],
 
   doors: [

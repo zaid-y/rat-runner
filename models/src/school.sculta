@@ -1,0 +1,64 @@
+# The school's big pieces, made with the modelling tool sculta 0.4.7. Build:
+#   sculta eval --scene --smooth 0 --no-strict --out models/school.glb models/src/school.sculta
+# Every piece is a group standing on the ground at the origin, in metres, front toward -y (+z in the game).
+# js/art.js joins each group into one mesh. A material whose name starts with "glow" shines in the dark.
+
+# ---------------------------------------------------------------- front: the upper storeys behind the rooms, 52 m wide
+fr_wall = box(52, 1, 5.2, at=(0,0.5,2.6)) | mat("cream", color=(0.80,0.70,0.50)) | group("front")
+fr_band = box(52.3, 1.2, 0.5, at=(0,0.5,2.3)) | mat("blue", color=(0.20,0.34,0.52)) | group("front")
+fr_base = box(52.2, 1.1, 0.9, at=(0,0.5,0.45)) | mat("blue", color=(0.20,0.34,0.52)) | group("front")
+fr_win = [box(2.2, 0.2, 1.4, at=(x,-0.02,3.6)) for x in [-24,-20.6,-17.2,-13.8,-10.4,-7,7,10.4,13.8,17.2,20.6,24]] | mat("glass", color=(0.16,0.24,0.34)) | group("front")
+fr_lit = [box(2.2, 0.24, 1.4, at=(x,-0.02,3.6)) for x in [-17.2,13.8]] | mat("glow_window", color=(0.82,0.62,0.34)) | group("front")
+fr_bar = [box(0.12, 0.3, 1.5, at=(x,-0.04,3.6)) for x in [-24,-20.6,-17.2,-13.8,-10.4,-7,7,10.4,13.8,17.2,20.6,24]] | mat("white", color=(0.86,0.82,0.74)) | group("front")
+fr_sill = [box(2.5, 0.4, 0.14, at=(x,-0.06,2.84)) for x in [-24,-20.6,-17.2,-13.8,-10.4,-7,7,10.4,13.8,17.2,20.6,24]] | mat("white", color=(0.86,0.82,0.74)) | group("front")
+fr_roof = extrude2d([(-27,5.2),(27,5.2),(25,6.6),(-25,6.6)], -0.4, 1.6) | rot(90,0,0) | move(0,1.2,0) | mat("roof", color=(0.52,0.17,0.11)) | group("front")
+fr_tower = box(9, 1.6, 7.4, at=(0,0.3,3.7)) | mat("cream2", color=(0.86,0.76,0.56)) | group("front")
+fr_gable = extrude2d([(-5.2,7.4),(5.2,7.4),(0,10)], -0.7, 1.3) | rot(90,0,0) | move(0,0.6,0) | mat("roof", color=(0.52,0.17,0.11)) | group("front")
+fr_post = [box(0.5, 0.4, 7.4, at=(x,-0.6,3.7)) for x in [-4.2,4.2]] | mat("white", color=(0.86,0.82,0.74)) | group("front")
+fr_rim = cyl(1.25, 0.3, segs=16, axis=y) | move(0,-0.6,5.9) | mat("white", color=(0.86,0.82,0.74)) | group("front")
+fr_clock = cyl(1.05, 0.36, segs=16, axis=y) | move(0,-0.62,5.9) | mat("glow_clock", color=(0.90,0.76,0.50)) | group("front")
+fr_hour = box(0.14, 0.1, 0.62, at=(0.2,-0.83,6.1), rot=(0,40,0)) | mat("dark", color=(0.05,0.05,0.07)) | group("front")
+fr_min = box(0.1, 0.1, 0.9, at=(0,-0.83,6.3)) | mat("dark", color=(0.05,0.05,0.07)) | group("front")
+fr_sign = box(7, 0.3, 1.3, at=(0,-0.6,3.5)) | mat("blue", color=(0.20,0.34,0.52)) | group("front")
+fr_text = text3d("SCHOOL", height=1.0, depth=0.2) | rot(90,0,0) | align(x,center,0) | align(z,center,3.5) | align(y,max,-0.7) | mat("glow_text", color=(0.90,0.80,0.60)) | group("front")
+
+# ---------------------------------------------------------------- arch: the sign over the gate, 6.6 m wide
+ar_post = [box(0.7, 0.7, 3.4, at=(x,0,1.7)) for x in [-3.35,3.35]] | mat("cream", color=(0.80,0.70,0.50)) | group("arch")
+ar_foot = [box(0.86, 0.86, 0.9, at=(x,0,0.45)) for x in [-3.35,3.35]] | mat("blue", color=(0.20,0.34,0.52)) | group("arch")
+ar_cap = [box(0.9, 0.9, 0.2, at=(x,0,3.5)) for x in [-3.35,3.35]] | mat("roof", color=(0.52,0.17,0.11)) | group("arch")
+ar_beam = box(7.4, 0.35, 0.95, at=(0,0,4.0)) | mat("blue", color=(0.20,0.34,0.52)) | group("arch")
+ar_top = box(7.8, 0.6, 0.16, at=(0,0,4.55)) | mat("roof", color=(0.52,0.17,0.11)) | group("arch")
+ar_text = text3d("SCHOOL", height=0.62, depth=0.14) | rot(90,0,0) | align(x,center,0) | align(z,center,4.0) | align(y,max,-0.15) | mat("glow_text", color=(0.90,0.80,0.60)) | group("arch")
+
+# ---------------------------------------------------------------- bus: 7 m long, nose toward +x
+bu_body = box(5.8, 2.2, 1.75, at=(-0.6,0,1.45)) | bevel(top_rim, 0.18) | mat("yellow", color=(0.85,0.50,0.06)) | group("bus")
+bu_hood = box(1.3, 1.9, 0.95, at=(2.85,0,1.05)) | bevel(top_rim, 0.12) | mat("yellow", color=(0.85,0.50,0.06)) | group("bus")
+bu_glass = [box(0.72, 2.26, 0.55, at=(x,0,1.78)) for x in [-2.9,-2.0,-1.1,-0.2,0.7,1.6]] | mat("glass", color=(0.10,0.15,0.22)) | group("bus")
+bu_shield = box(0.1, 1.8, 0.62, at=(2.29,0,1.86)) | mat("glass", color=(0.10,0.15,0.22)) | group("bus")
+bu_line = box(5.84, 2.27, 0.1, at=(-0.6,0,1.32)) | mat("dark", color=(0.05,0.05,0.07)) | group("bus")
+bu_line2 = box(5.84, 2.27, 0.1, at=(-0.6,0,0.85)) | mat("dark", color=(0.05,0.05,0.07)) | group("bus")
+bu_bump = [box(0.16, 2.2, 0.26, at=(x,0,0.62)) for x in [-3.55,3.55]] | mat("dark", color=(0.05,0.05,0.07)) | group("bus")
+bu_wheel = [cyl(0.46, 2.3, segs=12, axis=y) | move(x,0,0.46) for x in [-2.2,2.5]] | mat("tyre", color=(0.04,0.04,0.05)) | group("bus")
+bu_hub = [cyl(0.2, 2.36, segs=8, axis=y) | move(x,0,0.46) for x in [-2.2,2.5]] | mat("white", color=(0.86,0.82,0.74)) | group("bus")
+bu_lamp = [box(0.1, 0.3, 0.24, at=(3.5,y,1.05)) for y in [-0.68,0.68]] | mat("glow_lamp", color=(0.90,0.76,0.50)) | group("bus")
+bu_text = text3d("SCHOOL BUS", height=0.26, depth=0.1) | rot(90,0,0) | align(x,center,-0.6) | align(z,center,1.085) | align(y,max,-1.08) | mat("dark", color=(0.05,0.05,0.07)) | group("bus")
+
+# ---------------------------------------------------------------- chair: 0.42 wide, its back toward -y
+ch_wood = box(0.42, 0.4, 0.05, at=(0,0,0.44)) | mat("wood", color=(0.60,0.36,0.16)) | group("chair")
+ch_back = box(0.42, 0.04, 0.24, at=(0,-0.19,0.78)) | mat("wood", color=(0.60,0.36,0.16)) | group("chair")
+ch_leg = [box(0.04, 0.04, 0.42, at=(x,0.16,0.21)) for x in [-0.18,0.18]] | mat("steel", color=(0.30,0.36,0.44)) | group("chair")
+ch_leg2 = [box(0.04, 0.04, 0.9, at=(x,-0.18,0.45)) for x in [-0.18,0.18]] | mat("steel", color=(0.30,0.36,0.44)) | group("chair")
+
+# ---------------------------------------------------------------- lockers: 2.4 m wide, 1.7 high, 0.28 deep, back at y 0
+lo_box = box(2.4, 0.24, 1.6, at=(0,-0.12,0.9)) | mat("dark", color=(0.05,0.06,0.09)) | group("lockers")
+lo_foot = box(2.4, 0.2, 0.1, at=(0,-0.1,0.05)) | mat("steel", color=(0.30,0.36,0.44)) | group("lockers")
+lo_red = [box(0.36, 0.05, 1.5, at=(x,-0.255,0.9)) for x in [-1.0,-0.2,0.6]] | mat("red", color=(0.56,0.16,0.12)) | group("lockers")
+lo_blue = [box(0.36, 0.05, 1.5, at=(x,-0.255,0.9)) for x in [-0.6,0.2,1.0]] | mat("blue", color=(0.20,0.34,0.52)) | group("lockers")
+lo_vent = [box(0.2, 0.02, 0.03, at=(x,-0.285,z)) for (x,z) in [(-1.0,1.45),(-0.6,1.45),(-0.2,1.45),(0.2,1.45),(0.6,1.45),(1.0,1.45),(-1.0,1.35),(-0.6,1.35),(-0.2,1.35),(0.2,1.35),(0.6,1.35),(1.0,1.35)]] | mat("dark", color=(0.05,0.06,0.09)) | group("lockers")
+lo_knob = [box(0.05, 0.04, 0.1, at=(x+0.11,-0.29,0.95)) for x in [-1.0,-0.6,-0.2,0.2,0.6,1.0]] | mat("white", color=(0.86,0.82,0.74)) | group("lockers")
+
+# ---------------------------------------------------------------- blackboard: 3.2 m wide, back at y 0
+bb_frame = box(3.2, 0.08, 1.2, at=(0,-0.04,1.35)) | mat("wood", color=(0.60,0.36,0.16)) | group("blackboard")
+bb_slate = box(3.0, 0.04, 1.0, at=(0,-0.09,1.35)) | mat("slate", color=(0.07,0.20,0.15)) | group("blackboard")
+bb_tray = box(3.0, 0.14, 0.05, at=(0,-0.13,0.78)) | mat("wood", color=(0.60,0.36,0.16)) | group("blackboard")
+bb_chalk = text3d("ASK AI", height=0.5, depth=0.03) | rot(90,0,0) | align(x,center,0) | align(z,center,1.38) | align(y,max,-0.105) | mat("chalk", color=(0.86,0.84,0.78)) | group("blackboard")

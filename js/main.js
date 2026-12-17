@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {
   createPlayer, createGuard, createSecurityCam, createVisionCone, createTerminal,
-  createDoor, createFloor, createProp, createGround, createCardDesk, createStairs, createBoard, createTeacher, setupAtmosphere, updateArt, PALETTE, PIXEL_HEIGHT, CONE_RAYS,
+  createDoor, createFloor, createProp, createGround, createCardDesk, createStairs, createBoard, createTeacher, createPiece, setupAtmosphere, updateArt, PALETTE, PIXEL_HEIGHT, CONE_RAYS,
 } from './art.js';
 import { SCHOOL as LEVEL } from './school.js';
 import { createWorld, deskSize } from './world.js';
@@ -11,6 +11,7 @@ import { createPuzzle, PUZZLE_RULES } from './puzzle.js';
 import { createNetrunner, NR } from './netrunner.js';
 import { floorForStage } from './floors.js';
 import { unlockAudio, setVolume, sfx } from './audio.js';
+import { createCutscene } from './cutscene.js';
 
 const TEXT = LEVEL.text;
 const deg = THREE.MathUtils.degToRad;
@@ -114,6 +115,14 @@ function start() {
     m.position.set(g.x, 0, g.z);
     scene.add(m);
   }
+  const fronts = [];                                               // the tall upper storeys: hidden when the camera is behind them
+  for (const d of LEVEL.decor) {
+    const m = createPiece(d.kind);
+    m.position.set(d.x, 0, d.z);
+    scene.add(m);
+    if (d.kind === 'front') fronts.push(m);
+  }
+  const showFronts = (cam) => { for (const f of fronts) f.visible = cam.position.z > f.position.z + 1.5; };
   const doors = LEVEL.doors.map((d) => {
     const obj = createDoor(d.w, d.h, d.d);
     obj.position.set(d.x, 0, d.z);
@@ -297,7 +306,8 @@ function start() {
     keys.add(e.code);
     if (e.repeat) return;
     const go = e.code === 'Enter' || e.code === 'Space';
-    if (G.mode === 'start' || G.mode === 'pause') menuKey(e, go && !onControl);
+    if (G.mode === 'cutscene') { if (e.code === 'Escape') cutscene.stop(); }
+    else if (G.mode === 'start' || G.mode === 'pause') menuKey(e, go && !onControl);
     else if (G.mode === 'caught' && (go || e.code === 'KeyR')) beginGame(true);
     else if (G.mode === 'end' && go) beginGame(false);
     else if (G.mode === 'choice') {
@@ -332,18 +342,19 @@ function start() {
   const SCREENS = ['menu', 'start', 'settings', 'caught', 'choice', 'ending', 'pause'];
   const showScreen = (id) => SCREENS.forEach((s) => { $(s).hidden = s !== id; });
   const onClick = (id, fn) => $(id).addEventListener('click', (e) => { e.currentTarget.blur(); unlockAudio(); fn(); });
-  onClick('btnNew', () => beginGame(false));
+  onClick('btnNew', newGame);
   onClick('btnHow', () => showScreen('start'));
   onClick('btnSettings', () => showScreen('settings'));
   const home = () => (G.mode === 'pause' ? 'pause' : 'menu');      // where How to play and Settings go back to
   onClick('btnHowBack', () => showScreen(home()));
   onClick('btnSetBack', () => showScreen(home()));
-  onClick('btnStart', () => beginGame(false));
+  onClick('btnStart', newGame);
+  onClick('btnSkipCut', () => cutscene.stop());
   function menuKey(e, go) {                                        // title menu and pause menu: arrows walk it, Esc goes back
     const paused = G.mode === 'pause', list = $(home());
     if (paused && !list.hidden && (go || e.code === 'Escape' || e.code === 'KeyP')) { resumeGame(); return; }
     if (e.code === 'Escape') { showScreen(home()); return; }
-    if (go && !paused && $('settings').hidden) { beginGame(false); return; }
+    if (go && !paused && $('settings').hidden) { newGame(); return; }
     const step = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0;
     if (!step || list.hidden) return;
     const items = [...list.querySelectorAll('button:not([hidden])')], at = items.indexOf(document.activeElement);
@@ -459,7 +470,16 @@ function start() {
     syncObjects();
   }
 
-  function beginGame(retry) {
+  // From the menu: the opening cutscene first, then the game. "Try again" and "Play again" go straight to the game.
+  function newGame() {
+    resetLevel();
+    showScreen(null);
+    hud.hidden = true;
+    G.mode = 'cutscene';
+    cutscene.play();
+  }
+
+  function beginGame(retry, afterCutscene = false) {
     // A retry starts at your last checkpoint and keeps what you found, opened doors and clarity.
     const files = retry ? G.files : 0;
     if (retry) resetLevel(files, G.clarity, G.aiUsed, G.place, G.depth); else resetLevel();
@@ -472,7 +492,8 @@ function start() {
       ? 'Push the stick only a little to sneak. Guards hear footsteps within 4 m.'
       : 'Hold Shift to sneak. Guards hear footsteps within 4 m.';
     if (retry) say('GHOST', files ? TEXT.retry : sneakTip);
-    else [...TEXT.intro, sneakTip].forEach((t) => say('GHOST', t));
+    else [...TEXT.intro.slice(afterCutscene ? 1 : 0), sneakTip]   // the cutscene already told the first line
+     .forEach((t) => say('GHOST', t));
   }
 
   const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
@@ -1152,18 +1173,35 @@ function start() {
     for (const q of guards) q.mark.textContent = '';
   }
 
+  const cutscene = createCutscene({
+    scene, sun, player, guards, cams, start: LEVEL.stageStarts[0], fitCone,
+    showAll: () => [...guards, ...cams, ...terminals, ...stairs].forEach((o) => setSeen(o.obj, true)),
+    gameView: () => ({ position: camera.position, target: camTarget }),       // resetLevel has already placed it at the gate
+    onEnd: () => beginGame(false, true),
+  });
+
   resetLevel();
   setGod(TESTING);
   $('god').hidden = !TESTING;
   showScreen('menu');
   $('btnNew').disabled = false;
   $('btnNew').textContent = 'New Game';
+  setTimeout(() => { if (G.mode === 'start') renderer.compileAsync(scene, camera).catch(() => {}); }, 100);   // get the materials ready while you read the menu
 
   let last = performance.now(), drawn = 0;
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(Math.max(0, (now - last) / 1000), S.maxStep);
+    const cutDt = Math.min(0.5, Math.max(0, (now - last) / 1000));
     last = now;
     if (G.mode === 'start') return;                                   // the menu covers everything: nothing to draw
+    if (G.mode === 'cutscene') {                                      // its own clock: 60 seconds also on a slow computer
+      placeCamera();
+      cutscene.update(cutDt);
+      updateArt(now / 1000);
+      showFronts(cutscene.playing ? cutscene.camera : camera);
+      renderer.render(scene, cutscene.playing ? cutscene.camera : camera);
+      return;
+    }
     if (G.mode === 'pause' && now - drawn < 250) return;              // a still picture: 4 draws a second are enough
     drawn = now;
     if (G.mode === 'play' && G.inNet) {
@@ -1186,12 +1224,13 @@ function start() {
     syncObjects();
     updateCamera(dt);
     updateArt(now / 1000);
+    showFronts(camera);
     renderer.render(scene, camera);
   });
 
   window.gameStarted = true;
   if (window.loadTimeoutShown) { $('error').hidden = true; window.errorShown = false; }   // slow internet: the game did load after all
-  window.game = { G, P, guards, cams, terminals, doors, world, view, nr, SETTINGS };
+  window.game = { G, P, guards, cams, terminals, doors, world, view, nr, SETTINGS, cutscene };
 }
 
 try {

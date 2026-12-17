@@ -66,11 +66,19 @@
 //
 // THE SCHOOL (js/school.js). Same rules.
 //   createProp(o)              one thing from SCHOOL.cover or SCHOOL.props, by o.kind, o.w x o.h x o.d. No kind: a stone block.
-//   createGround(o)            a flat area, no height: 'path' (pale slabs) or 'field' (football pitch lines).
+//   createGround(o)            a flat area, no height, by o.kind: grass, road, path, tile, wood or field (football pitch).
+//   createPiece(name)          a piece made with sculta, faces +z: front (upper storeys with the clock, 52 wide, behind the
+//                              rooms), arch (gate sign), bus (7 x 2.2 x 2.3), chair, lockers, blackboard.
 //   createCardDesk()           desk like createTerminal with a glowing card. setState('done') takes the card away.
 //   createBoard()              whiteboard on legs with a code on it, faces +z. setState('done') dims it.
 //   createStairs(w, d, down)   steps going up (or, with down, dark steps going down) toward -z, with a blue light.
 //   createTeacher()            sits on a chair, 1.4 tall, faces +z, with a small light like a guard.
+//
+// THE CUTSCENE (js/cutscene.js). No lights of their own.
+//   createStudent()            the hamster without his lantern. setHead(down, side): turns the head, in radians.
+//   createHead()               the head of the school, standing, 1.75 tall, faces +z.
+//   createDeskScreen(p, desk)  a monitor, 0.5 tall, faces +z. p: 'yes' or 'ghost'. desk: puts it on a 0.75 high desk.
+//                              setOn(bool): the picture on or off.
 //
 // MODELS: the hamster, the cat guards and the 4 maze enemies load from models/*.glb. If one fails to load (or takes over 10 s), a
 // warning goes to the browser console and that piece uses its old block shape, with the same userData hooks.
@@ -100,7 +108,7 @@ export const LIGHT = {
   guard: { strength: 4, range: 4 },
   terminal: { strength: 3, range: 4.5 },
 
-  moon: 0.23,                                                      // the dim light from above
+  moon: 0.3,                                                      // the dim light from above
 };
 
 // ---------------------------------------------------------------- helpers
@@ -304,6 +312,39 @@ const MAT = {
   screenLocked: glow(0xffffff, { map: TEX.locked }),
   screenHack: glow(PALETTE.lantern, { map: TEX.hack }),
   screenDone: glow(0xffffff, { map: TEX.done }),
+};
+
+// The school's own paint. Colours stay a little dusty, so gold, red and the light cones still stand out.
+const paintedWall = (wide, window) => drawCanvas(wide, 32, (g) => {        // 16 pixels to a metre, 2 m high
+  g.fillStyle = '#c4b38c'; g.fillRect(0, 0, wide, 19);
+  for (let i = 0; i < wide; i++) { g.fillStyle = i % 2 ? '#bcab85' : '#cab993'; g.fillRect(Math.floor(rand() * wide), Math.floor(rand() * 18), 2, 1); }
+  g.fillStyle = '#e0d6bd'; g.fillRect(0, 18, wide, 1);
+  g.fillStyle = '#3f5f86'; g.fillRect(0, 19, wide, 10);
+  for (let i = 0; i < wide / 2; i++) { g.fillStyle = i % 2 ? '#3a587d' : '#456890'; g.fillRect(Math.floor(rand() * wide), 20 + Math.floor(rand() * 8), 2, 1); }
+  g.fillStyle = '#26364a'; g.fillRect(0, 29, wide, 3);
+  if (!window) return;
+  const x = Math.floor(wide / 2) - 11;
+  g.fillStyle = '#e0d6bd'; g.fillRect(x, 2, 22, 14); g.fillRect(x - 1, 15, 24, 1);
+  g.fillStyle = '#1d2c40'; g.fillRect(x + 1, 3, 9, 11); g.fillRect(x + 12, 3, 9, 11);
+  g.fillStyle = '#3d5675';
+  for (const ox of [x + 2, x + 13]) for (let i = 0; i < 5; i++) g.fillRect(ox + 5 - i, 4 + i, 2, 1);
+});
+const STEX = {
+  wall: pixelTexture(paintedWall(32, false), true),
+  windowWall: pixelTexture(paintedWall(48, true), true),
+  brick: pixelTexture(stoneCanvas(32, 4, 7, 9, ['#97694a', '#8c6044', '#a17252'], '#54402f'), true),
+  door: pixelTexture(drawCanvas(32, 32, (g) => {                           // double door with two small windows
+    g.fillStyle = '#8a5a2e'; g.fillRect(0, 0, 32, 32);
+    g.fillStyle = '#6d4521'; g.fillRect(15, 0, 2, 32); g.fillRect(0, 0, 32, 1); g.fillRect(0, 0, 1, 32); g.fillRect(31, 0, 1, 32);
+    for (const x of [4, 20]) { g.fillStyle = '#6d4521'; g.fillRect(x, 4, 8, 9); g.fillRect(x, 18, 8, 10); g.fillStyle = '#1d2c40'; g.fillRect(x + 1, 5, 6, 7); g.fillStyle = '#7a4e27'; g.fillRect(x + 1, 19, 6, 8); }
+    g.fillStyle = '#d9ceb4'; g.fillRect(13, 15, 1, 3); g.fillRect(18, 15, 1, 3);
+  })),
+};
+const SMAT = {
+  wall: flat(0xffffff, STEX.wall), windowWall: flat(0xffffff, STEX.windowWall), wallTop: flat(0xd8ccb0),
+  brick: flat(0xffffff, STEX.brick), cream: flat(0xc4b38c), door: flat(0xffffff, STEX.door),
+  wood: flat(0x7d5229), woodLight: flat(0xa8743f), steel: flat(0x5d6b7a), blue: flat(0x3f5f86), white: flat(0xd9d2c0),
+  leaf: flat(0x3f6336), leafLight: flat(0x527a43), trunk: flat(0x5f4127), dark: flat(0x22262e),
 };
 
 // Walls get their own box shape (shared between walls of the same size), so the stones keep their size on every face.
@@ -616,11 +657,26 @@ export function createWall(w = 4, h = 2, d = 0.4) {
   return root;
 }
 
+// The school's walls. look: 'brick' (street wall, planters), 'wood' (counters), or none: painted plaster, cream above
+// and blue below. A long painted wall that runs along x has windows, always a whole number of them.
+function createSchoolWall({ w, h, d, look }) {
+  const root = new THREE.Group();
+  root.name = 'wall';
+  if (look === 'wood') { root.add(block(SMAT.wood, w, h - 0.08, d, 0, (h - 0.08) / 2, 0), block(SMAT.woodLight, w + 0.08, 0.08, d + 0.08, 0, h - 0.04, 0)); return root; }
+  const side = look === 'brick' ? SMAT.brick : SMAT.wall, top = look === 'brick' ? SMAT.cream : SMAT.wallTop;
+  const windows = !look && h > 1.8 && w > d ? Math.round(w / 3) : 0;
+  if (!windows) { root.add(mesh(wallGeometry(w, h, d), [side, side, top, side, side, side])); return root; }
+  const geo = wallGeometry(w, h, d).clone(), uv = geo.attributes.uv;      // +z and -z faces: one picture per window
+  for (let i = 16; i < 24; i++) uv.setX(i, (uv.getX(i) / (w / WALL_TILE)) * windows);
+  root.add(mesh(geo, [side, side, top, side, SMAT.windowWall, SMAT.windowWall]));
+  return root;
+}
+
 export function createDoor(w = 3, h = 2, d = 0.4) {
   const root = new THREE.Group();
   root.name = 'door';
-  const m = MAT.door;
-  root.add(mesh(wallGeometry(w, h, d), [m, m, MAT.stoneFar, m, m, m]));
+  const m = SMAT.door;
+  root.add(mesh(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), [SMAT.wood, SMAT.wood, SMAT.woodLight, SMAT.wood, m, m]));
   // A red lock light on both big faces, in the middle, at hand height.
   const alongX = w >= d;
   for (const side of [1, -1]) {
@@ -651,9 +707,9 @@ export function setupAtmosphere(scene, renderer) {
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.NoToneMapping;
   }
-  // A very dim light from almost straight above: wall tops and floor stay just visible in the dark.
+  // A dim moon: walls, floor and grass stay just visible in the dark.
   const sun = new THREE.DirectionalLight(0xffffff, LIGHT.moon);
-  sun.userData.offset = new THREE.Vector3(-4, 24, 6);
+  sun.userData.offset = new THREE.Vector3(-6, 17, 14);        // a little from the front, so walls show their colour too
   sun.position.copy(sun.userData.offset);
   scene.add(sun, sun.target);
   return sun;
@@ -1327,19 +1383,19 @@ const PROPS = {
     const n = Math.max(1, Math.round(d));
     for (let i = 0; i < n; i++) {
       const tall = h * (0.8 + ((i * 7) % 3) * 0.1);
-      g.add(block(i % 2 ? MAT.cloth : MAT.stoneFar, w * (i % 2 ? 1 : 0.85), tall, d / n, 0, tall / 2, -d / 2 + (i + 0.5) * (d / n)));
+      g.add(block(i % 2 ? SMAT.leaf : SMAT.leafLight, w * (i % 2 ? 1 : 0.85), tall, d / n, 0, tall / 2, -d / 2 + (i + 0.5) * (d / n)));
     }
   },
   tree: (g, { w, d }) => {
-    g.add(block(MAT.stoneFar, w * 0.6, 2, d * 0.6, 0, 1, 0), block(MAT.stoneMid, w, 0.2, d, 0, 0.1, 0));
-    g.add(block(MAT.cloth, 2, 0.8, 2, 0, 2.4, 0), block(MAT.cloth, 1.2, 0.6, 1.2, 0, 3.1, 0));
+    g.add(block(SMAT.trunk, w * 0.6, 2, d * 0.6, 0, 1, 0), block(SMAT.cream, w, 0.2, d, 0, 0.1, 0));
+    g.add(block(SMAT.leaf, 2, 0.8, 2, 0, 2.4, 0), block(SMAT.leafLight, 1.2, 0.6, 1.2, 0, 3.1, 0));
   },
   booth: (g, { w, h, d }) => {
-    g.add(block(MAT.stone, w, 1, d, 0, 0.5, 0), block(MAT.cloth, w - 0.2, h - 1.2, d - 0.2, 0, 1.4, 0), block(MAT.stoneMid, w + 0.2, 0.2, d + 0.2, 0, h - 0.1, 0));
+    g.add(block(SMAT.blue, w, 1, d, 0, 0.5, 0), block(SMAT.cream, w - 0.2, h - 1.2, d - 0.2, 0, 1.4, 0), block(SMAT.trunk, w + 0.2, 0.2, d + 0.2, 0, h - 0.1, 0));
     g.add(block(MAT.lantern, 0.8, 0.4, 0.03, 0, 1.4, -d / 2 + 0.08, false), block(MAT.lantern, 0.03, 0.4, 0.8, -w / 2 + 0.08, 1.4, 0, false));   // lit windows
   },
   cabinet: (g, { w, h, d }) => {
-    g.add(block(MAT.cloth, w, h, d, 0, h / 2, 0));
+    g.add(block(SMAT.steel, w, h, d, 0, h / 2, 0));
     const wide = w > d, n = Math.max(1, Math.round(Math.max(w, d)));
     for (let i = 0; i < n; i++) {                                     // door handles on both long sides
       const s = -Math.max(w, d) / 2 + (i + 0.5) * (Math.max(w, d) / n);
@@ -1365,10 +1421,10 @@ const PROPS = {
   speaker: (g, { w, h, d }) => {
     g.add(block(MAT.stoneFar, w, h, d, 0, h / 2, 0), block(MAT.cloth, w * 0.7, w * 0.7, 0.04, 0, h * 0.7, d / 2, false), block(MAT.cloth, w * 0.5, w * 0.5, 0.04, 0, h * 0.3, d / 2, false));
   },
-  post: (g, { w, h, d }) => { g.add(block(MAT.stone, w, h, d, 0, h / 2, 0)); },
+  post: (g, { w, h, d }) => { g.add(block(SMAT.white, w, h, d, 0, h / 2, 0), block(SMAT.blue, w + 0.06, 0.6, d + 0.06, 0, 0.3, 0)); },
   desk: (g, { w, h, d }) => {
-    g.add(block(MAT.stoneMid, w, 0.06, d, 0, h - 0.03, 0));
-    for (const x of [-1, 1]) g.add(block(MAT.stoneFar, 0.06, h - 0.06, d - 0.1, x * (w / 2 - 0.06), (h - 0.06) / 2, 0));
+    g.add(block(SMAT.woodLight, w, 0.06, d, 0, h - 0.03, 0));
+    for (const x of [-1, 1]) g.add(block(SMAT.steel, 0.06, h - 0.06, d - 0.1, x * (w / 2 - 0.06), (h - 0.06) / 2, 0));
     g.add(block(MAZE_MAT.paper, 0.2, 0.02, 0.28, 0.2, h + 0.01, 0, false, true));
   },
   computer: (g, o) => {
@@ -1376,8 +1432,8 @@ const PROPS = {
     g.add(block(MAT.cloth, 0.6, 0.4, 0.06, -0.15, o.h + 0.28, -0.12), block(MAT.hood, 0.5, 0.3, 0.02, -0.15, o.h + 0.28, -0.08, false));
   },
   table: (g, { w, h, d }) => {
-    g.add(block(MAT.stone, w, 0.08, d * 0.5, 0, h - 0.04, 0), block(MAT.stoneFar, 0.3, h - 0.08, 0.3, 0, (h - 0.08) / 2, 0));
-    for (const z of [-1, 1]) g.add(block(MAT.stoneMid, w, 0.4, 0.3, 0, 0.2, z * (d / 2 - 0.15)));
+    g.add(block(SMAT.woodLight, w, 0.08, d * 0.5, 0, h - 0.04, 0), block(SMAT.steel, 0.3, h - 0.08, 0.3, 0, (h - 0.08) / 2, 0));
+    for (const z of [-1, 1]) g.add(block(SMAT.wood, w, 0.4, 0.3, 0, 0.2, z * (d / 2 - 0.15)));
   },
   goal: (g, { w, h, d }) => {
     for (const z of [-1, 1]) g.add(block(MAZE_MAT.paper, 0.1, h, 0.1, 0, h / 2, z * (d / 2 - 0.05)), block(MAT.stoneFar, w, 0.06, 0.06, 0, 0.03, z * (d / 2 - 0.05)));
@@ -1385,32 +1441,109 @@ const PROPS = {
   },
 };
 export function createProp(o) {
-  if (!o.kind) return createWall(o.w, o.h, o.d);
+  if (!o.kind) return createSchoolWall(o);
+  if (o.kind === 'bus') return createPiece('bus');
   const root = new THREE.Group();
   root.name = o.kind;
   PROPS[o.kind](root, o);
+  if (o.kind === 'desk' || o.kind === 'computer') {                   // a chair pushed under it
+    const chair = createPiece('chair');
+    chair.position.z = 0.36;
+    root.add(chair);
+  }
   return root;
 }
 
+const groundTex = {};                                  // one drawn picture per kind, repeated every 2 x 2 m
+const GROUND = {
+  grass: [0.006, () => speckle('#3d5733', ['#466339', '#37502e', '#4d6c3f'], 130)],
+  road: [0.006, () => speckle('#33343a', ['#3a3b42', '#2d2e33'], 70)],
+  path: [0.012, () => stoneCanvas(32, 16, 14, 18, ['#8d8676', '#857e6f', '#958e7d'], '#57524a')],
+  tile: [0.012, () => drawCanvas(32, 32, (g) => {                      // school corridor: two colours of tile
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+      g.fillStyle = (x + y) % 2 ? '#a39b88' : '#74808c'; g.fillRect(x * 8, y * 8, 8, 8);
+      g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x * 8 + 7, y * 8, 1, 8); g.fillRect(x * 8, y * 8 + 7, 8, 1);
+    }
+  })],
+  wood: [0.012, () => drawCanvas(32, 32, (g) => {                      // classroom floor boards
+    const tones = ['#80592f', '#8a6136', '#76522b', '#906840'];
+    for (let y = 0; y < 8; y++) {
+      g.fillStyle = tones[(y * 5) % 4]; g.fillRect(0, y * 4, 32, 4);
+      g.fillStyle = '#4b331b'; g.fillRect(0, y * 4 + 3, 32, 1); g.fillRect((y * 13) % 32, y * 4, 1, 4);
+    }
+  })],
+  field: [0.012, () => speckle('#446a3a', ['#4b7440', '#3e6135'], 90)],
+};
+function speckle(base, spots, n) {
+  return drawCanvas(32, 32, (g) => {
+    g.fillStyle = base; g.fillRect(0, 0, 32, 32);
+    for (let i = 0; i < n; i++) { g.fillStyle = spots[i % spots.length]; g.fillRect(Math.floor(rand() * 32), Math.floor(rand() * 32), 1 + (i % 2), 1); }
+  });
+}
 export function createGround({ kind, w, d }) {
   const root = new THREE.Group();
   root.name = kind;
-  const strip = (mat, sw, sd, x, z, y = 0.012) => root.add(block(mat, sw, 0.01, sd, x, y, z, false, true));
-  if (kind === 'path') {
-    const nx = Math.round(w / 1.2), nz = Math.round(d / 1.2);
-    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) strip((i * 5 + j * 3) % 4 ? MAT.stoneMid : MAT.stone, w / nx - 0.06, d / nz - 0.06, -w / 2 + (i + 0.5) * (w / nx), -d / 2 + (j + 0.5) * (d / nz));
-  } else {                                                            // football pitch: dark ground, pale lines
-    strip(MAT.cloth, w, d, 0, 0);
-    const line = (sw, sd, x, z) => strip(MAZE_MAT.paper, sw, sd, x, z, 0.02);
+  const [y, draw] = GROUND[kind];
+  const tex = pixelTexture(groundTex[kind] || (groundTex[kind] = draw()), true);
+  tex.repeat.set(w / 2, d / 2);
+  const top = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), flat(0xffffff, tex));
+  top.position.y = y;
+  top.receiveShadow = true;
+  root.add(top);
+  const line = (sw, sd, x, z) => root.add(block(SMAT.white, sw, 0.01, sd, x, 0.02, z, false, true));
+  if (kind === 'road') for (let x = -w / 2 + 2; x < w / 2; x += 4) line(1.8, 0.14, x, 0);
+  if (kind === 'field') {                                              // football pitch lines
     for (const s of [-1, 1]) {
       line(w, 0.12, 0, s * d / 2); line(0.12, d, s * w / 2, 0);
       line(0.12, 8, s * (w / 2 - 3), 0); line(3, 0.12, s * (w / 2 - 1.5), 4); line(3, 0.12, s * (w / 2 - 1.5), -4);
     }
     line(0.12, d, 0, 0);
-    const circle = mesh(MAZE_GEO.ring, MAZE_MAT.paper, 0, 0.026, 0, false, true);
+    const circle = mesh(MAZE_GEO.ring, SMAT.white, 0, 0.026, 0, false, true);
     circle.scale.set(2.5, 1, 2.5);
     root.add(circle);
   }
+  return root;
+}
+
+// The big pieces made with sculta (models/src/school.sculta): front, arch, bus, chair, lockers, blackboard. Each one is
+// joined into one shape with its colours on the corners, plus one that glows. If the file fails to load, the bus becomes
+// a block (you can hide behind it) and the others, which are only decoration, stay away.
+const SCHOOL_PIECES = await (async () => {
+  try {
+    const { mergeGeometries } = await import('three/addons/utils/BufferGeometryUtils.js');
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const gltf = await Promise.race([
+      new GLTFLoader().loadAsync(new URL('../models/school.glb', import.meta.url).href),
+      new Promise((_, fail) => setTimeout(() => fail(new Error('took longer than 10 s')), 10000)),
+    ]);
+    const pieces = {};
+    gltf.scene.updateMatrixWorld(true);
+    for (const group of gltf.scene.children) {
+      const parts = { lit: [], glow: [] };
+      group.traverse((o) => {
+        if (!o.isMesh) return;
+        const g = o.geometry.clone().applyMatrix4(o.matrixWorld), n = g.attributes.position.count, colour = new Float32Array(n * 3);
+        for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+        for (let i = 0; i < n; i++) o.material.color.toArray(colour, i * 3);
+        g.setAttribute('color', new THREE.BufferAttribute(colour, 3));
+        parts[o.material.name.startsWith('glow') ? 'glow' : 'lit'].push(g);
+      });
+      pieces[group.name] = { lit: mergeGeometries(parts.lit), glow: parts.glow.length ? mergeGeometries(parts.glow) : null };
+    }
+    return pieces;
+  } catch (e) {
+    console.warn(`Leak: model "school" did not load (${e && e.message ? e.message : e}). The school has less decoration.`);
+    return {};
+  }
+})();
+const PIECE_MAT = { lit: flat(0xffffff, null, { vertexColors: true }), glow: glow(0xffffff, { vertexColors: true }) };
+export function createPiece(name) {
+  const root = new THREE.Group(), p = SCHOOL_PIECES[name];
+  root.name = name;
+  if (p) {
+    root.add(mesh(p.lit, PIECE_MAT.lit, 0, 0, 0, name !== 'front'));
+    if (p.glow) root.add(mesh(p.glow, PIECE_MAT.glow, 0, 0, 0, false));
+  } else if (name === 'bus') root.add(block(MAT.lantern, 7, 2.2, 2.3, 0, 1.1, 0));
   return root;
 }
 
@@ -1478,6 +1611,73 @@ export function createStairs(w = 3, d = 3, down = false) {
   const light = lamp(PALETTE.info, LIGHT.terminal.strength, LIGHT.terminal.range);
   light.position.set(0, 2.2, d / 2);
   root.add(light);
+  return root;
+}
+
+// ---------------------------------------------------------------- the cutscene
+
+export function createStudent() {
+  const root = new THREE.Group();
+  root.name = 'student';
+  const rig = new THREE.Group();
+  root.add(rig);
+  root.userData.setHead = () => {};
+  if (!HAMSTER) {
+    rig.add(block(MAT.cloth, 0.8, 0.82, 0.7, 0, 0.41, 0), block(MAT.lantern, 0.7, 0.4, 0.6, 0, 1.02, 0));
+    animate(root, walker(root, rig, 0.06, 0));
+    return root;
+  }
+  const body = modelRig(HAMSTER, 1.3), bone = body.getObjectByName('head');
+  body.traverse((o) => { o.castShadow = o.receiveShadow = false; });  // like the player: no speckles in a close-up
+  rig.add(body);
+  const down = joint(body, 'head', 'x'), side = joint(body, 'head', 'y'), rest = bone.quaternion.clone(), back = rest.clone().invert();
+  root.userData.setHead = (d, s) => {                                 // both turns start from the resting pose, so put them together
+    side(s);
+    const q = bone.quaternion.clone().multiply(back);
+    down(d);
+    bone.quaternion.premultiply(q);
+  };
+  animate(root, walker(root, rig, 0.06, 0, twoLegs(body, 0.9, 0.5)));
+  return root;
+}
+
+export function createHead() {
+  const root = new THREE.Group();
+  root.name = 'head';
+  for (const x of [-0.13, 0.13]) root.add(block(MAT.cloth, 0.18, 0.75, 0.2, x, 0.375, 0));
+  root.add(block(MAT.cloth, 0.6, 0.62, 0.32, 0, 1.04, 0), block(MAZE_MAT.paper, 0.2, 0.5, 0.02, 0, 1.08, 0.165), block(MAZE_MAT.redMetal, 0.07, 0.42, 0.02, 0, 1.08, 0.18));   // jacket, shirt, tie
+  for (const x of [-0.37, 0.37]) root.add(block(MAT.cloth, 0.14, 0.58, 0.18, x, 1.03, 0.02), block(MAT.stone, 0.12, 0.1, 0.14, x, 0.7, 0.02));   // arms and hands
+  root.add(block(MAT.stone, 0.28, 0.28, 0.26, 0, 1.52, 0), block(MAT.stoneFar, 0.32, 0.1, 0.3, 0, 1.7, -0.02), block(MAT.lantern, 0.26, 0.07, 0.02, 0, 1.55, 0.14, false));   // head, hair, glasses
+  return root;
+}
+
+const PICTURES = {
+  yes: { colour: H_LANTERN, rows: ['X.X.XXX.XXX', 'X.X.X...X..', '.X..XX..XXX', '.X..X.....X', '.X..XXX.XXX'] },
+  ghost: { colour: '#ffffff', rows: ['..XXXXX..', '.XXXXXXX.', '.X..X..X.', '.X..X..X.', '.XXXXXXX.', '.XXXXXXX.', '.X.X.X.X.'] },
+};
+const pictureMats = {};
+export function createDeskScreen(picture = 'yes', desk = false) {
+  const root = new THREE.Group();
+  root.name = 'deskScreen';
+  if (!pictureMats[picture]) {
+    const { colour, rows } = PICTURES[picture];
+    pictureMats[picture] = glow(0xffffff, { map: pixelTexture(drawCanvas(17, 11, (g) => {
+      g.fillStyle = H_BG; g.fillRect(0, 0, 17, 11);
+      pixelRows(g, rows, Math.floor((17 - rows[0].length) / 2), Math.floor((11 - rows.length) / 2), (c) => (c === 'X' ? colour : null));
+    })) });
+  }
+  const top = new THREE.Group();
+  top.add(block(MAT.stoneFar, 0.24, 0.1, 0.12, 0, 0.05, 0), block(MAT.cloth, 0.68, 0.46, 0.06, 0, 0.3, 0));
+  const front = new THREE.Mesh(GEO.deskScreen || (GEO.deskScreen = new THREE.PlaneGeometry(0.6, 0.388)), pictureMats[picture]);
+  front.position.set(0, 0.3, 0.034);
+  top.add(front);
+  if (desk) {
+    top.position.set(0, 0.75, -0.1);
+    PROPS.desk(root, { w: 1.4, h: 0.75, d: 0.7 });
+    root.add(block(MAT.stoneFar, 0.5, 0.03, 0.18, 0, 0.765, 0.18));  // keyboard
+  }
+  root.add(top);
+  root.userData.setOn = (on) => { front.visible = on; };
   return root;
 }
 

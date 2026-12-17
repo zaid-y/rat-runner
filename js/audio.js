@@ -56,6 +56,9 @@ function noise(dur, vol, freq) {
 }
 
 export const sfx = {
+  hum: () => { tone(62, 2.6, 'triangle', 0.1); tone(93, 2.6, 'sine', 0.05); },
+  beat: () => { tone(72, 0.5, 'sine', 0.4, 40); noise(0.08, 0.15, 300); tone(1180, 0.06, 'square', 0.03, 0, 0.02); },
+  loudStep: () => { noise(0.25, 0.7, 900); tone(120, 0.25, 'sine', 0.35, 60); },
   step: () => noise(0.07, 0.25, 700),
   key: () => tone(880, 0.08, 'square', 0.1),
   wrong: () => tone(170, 0.3, 'sawtooth', 0.2, 70),

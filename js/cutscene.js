@@ -1,0 +1,329 @@
+// Leak: the opening cutscene. 60 seconds, 8 shots, played in the school itself before a new game.
+// It borrows the game's own guards, cameras, player and lamps and moves them by hand. Nothing here changes the rules:
+// when it ends (or is skipped) main.js calls resetLevel, which puts every piece back.
+// No lights are ever added or removed, because that makes Three.js rebuild every material (a visible stutter). Actors
+// without a lamp of their own are lit by the lamps of guards who are not in the shot.
+import * as THREE from 'three';
+import { createStudent, createHead, createDeskScreen, createFloor, createWall, PALETTE } from './art.js';
+import { sfx } from './audio.js';
+
+const HEAD_AT = [6.9, -22.2], CAT_AT = [8.5, -22.4];                   // where they talk in the head's office
+const UP = -60, PI = Math.PI, R90 = PI / 2;
+const DUSK = 0x2b2a33, FOV = 35, AWAY = 500;
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const mix = (a, b, k) => a + (b - a) * k;
+const smooth = (k) => { k = clamp01(k); return k * k * (3 - 2 * k); };
+const part = (t, a, b) => clamp01((t - a) / (b - a));
+
+// Who says what, in seconds from the start.
+export const LINES = [
+  [1, 6.4, 'HEAD', 'From today, every student gets a free AI.'],
+  [8.2, 13.2, '', 'Nobody asks questions any more.'],
+  [14.6, 18, 'HEAD', 'If the AI thinks for them, they stop thinking.'],
+  [18.3, 19.8, 'GUARD', 'And then?'],
+  [20.2, 23.8, 'HEAD', 'Then they are easy to control.'],
+  [26.6, 28.8, 'GUARD', "Who's there?"],
+  [36.6, 39.2, 'GHOST', 'You heard it too, right?'],
+  [39.8, 43.8, 'GHOST', 'The proof is on the school server. I can get you in.'],
+  [44.8, 47.2, 'GHOST', 'Guards. Cameras.'],
+  [49.2, 51.8, 'GHOST', "One server. Don't be seen."],
+];
+export const SHOTS = [7, 7, 10, 5, 6, 9, 8, 8];                       // seconds each: 60 in all
+
+// gameView() gives { position, target } of the normal game camera at the start: the last shot ends exactly there.
+export function createCutscene({ scene, sun, player, guards, cams, start, fitCone, showAll, gameView, onEnd }) {
+  const $ = (id) => document.getElementById(id);
+  const box = $('cutscene'), words = $('cutWords'), dark = $('cutDark'), title = $('cutTitle');
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 300);
+  const eye = new THREE.Vector3(), look = new THREE.Vector3();
+  const starts = SHOTS.map((_, i) => SHOTS.slice(0, i).reduce((a, b) => a + b, 0)), total = SHOTS.reduce((a, b) => a + b, 0);
+  let playing = false, time = 0, shot = -1, line = null, cast = null, before = null, cues = [];
+
+  const cat = guards[0], cat2 = guards[1], spare = guards.slice(2, 5);  // spare: their bodies hide, their lamps light the set
+  const put = (o, x, z, face) => { o.position.set(x, 0, z); if (face !== undefined) o.rotation.y = face; };
+  function lampAt(i, x, y, z, strength, range, color = PALETTE.lantern) {
+    const { obj } = spare[i], l = obj.userData.lights[0];
+    put(obj, x, z, 0);
+    l.position.set(0, y, 0);
+    l.color.set(color);
+    l.intensity = strength / Math.max(l.color.r, l.color.g, l.color.b);
+    l.distance = range;
+  }
+  function cone(g, on, alert = 0) {
+    g.cone.visible = on;
+    if (!on) return;
+    g.cone.userData.setAlert(alert);
+    fitCone(g.cone, g.obj.position.x, g.obj.position.z, g.obj.rotation.y, g.cone.userData.range);
+  }
+  function cam(ax, ay, az, bx, by, bz) { eye.set(ax, ay, az); look.set(bx, by, bz); }
+  // cue(t, fn): runs fn once, t seconds into the shot.
+  const cue = (t, fn) => cues.push({ t, fn });
+  const every = (from, to, gap, fn) => { for (let t = from; t < to; t += gap) cue(t, fn); };
+  function daylight(strength, sky) {
+    sun.intensity = strength;
+    sun.color.set(strength > 0.5 ? 0xffe2b8 : 0xffffff);
+    scene.background.set(sky); scene.fog.color.set(sky);
+  }
+  // Everyone leaves the stage, and it is night again.
+  function clearStage() {
+    for (const s of cast.students) { put(s, AWAY, AWAY); s.userData.setHead(0, 0); }
+    put(cast.head, AWAY, AWAY);
+    put(player, AWAY, AWAY);
+    for (const g of guards) { put(g.obj, AWAY, AWAY); g.cone.visible = false; }
+    for (const c of cams) c.cone.visible = false;
+    for (const s of cast.screens) s.visible = false;
+    daylight(before.sun, PALETTE.bg);
+    dark.style.opacity = 0;
+    title.hidden = true;
+  }
+  const hero = () => cast.students[0];
+
+  const PLAY = [
+    { // 1. The gift: the head of the school speaks at the flagpole
+      enter() {
+        daylight(1, DUSK);
+        put(cast.head, 0, -11.2, 0);
+        cast.students.forEach((s, i) => put(s, -3 + (i % 3) * 3 + (i > 2 ? 0.7 : -0.7), i > 2 ? -3.2 : -5.2, PI));
+        lampAt(0, 0, 2.6, -9.4, 9, 9);
+        sfx.hum();
+        cue(0.8, () => sfx.choice());
+        cue(3.6, () => sfx.hum());
+      },
+      frame(t, k) {
+        cast.head.rotation.y = Math.round(Math.sin(t * 1.3) * 3) / 10;
+        const e = smooth(k);
+        cam(mix(5, 2.6, e), mix(9.5, 2.3, e), mix(7, 0.6, e), 0, mix(2.4, 1.2, e), mix(-8, -11, e));
+        camera.zoom = mix(1, 1.7, e);
+        dark.style.opacity = 1 - part(t, 0, 0.8);
+      },
+    },
+    { // 2. Same answer: the same word on every screen, and one hamster looks up
+      enter() {
+        daylight(0.45, DUSK);
+        const xs = [-19.8, -22, -17.6];
+        cast.students.forEach((s, i) => {
+          const x = xs[i % 3], z = i > 2 ? -21.5 : -24;
+          put(s, x, z + 0.95, PI);
+          s.userData.setHead(0.35, 0);
+          const d = cast.screens[i];
+          d.visible = true;
+          d.position.set(x, 0.75, z - 0.1);
+        });
+        lampAt(0, -21, 1.5, -23.5, 4, 5); lampAt(1, -18.6, 1.5, -23.5, 4, 5); lampAt(2, -19.8, 1.6, -20.9, 4, 6);
+        every(0.2, 6.6, 0.5, () => sfx.key());
+      },
+      frame(t) {
+        if (t < 3.4) {
+          const e = t / 3.4;
+          cam(mix(-22.6, -19.2, e), 2, -18.8, mix(-21.6, -19.4, e), 0.9, -23.2);
+        } else {
+          const e = smooth((t - 3.4) / 3.6);
+          cam(mix(-17.6, -18.6, e), 1.5, -25.5, mix(-19.4, -19.75, e), mix(0.95, 1.05, e), -23.1);
+          hero().userData.setHead(mix(0.35, -0.25, smooth(part(t, 4.4, 5.2))), -0.5 * smooth(part(t, 5, 6)));
+        }
+      },
+    },
+    { // 3. The secret: upstairs, outside the head's office
+      enter() {
+        put(hero(), 3.35, -17 + UP, PI - 0.35);
+        put(cast.head, HEAD_AT[0], HEAD_AT[1] + UP, 0.8);
+        put(cat.obj, CAT_AT[0], CAT_AT[1] + UP, angle(...CAT_AT, ...HEAD_AT));
+        lampAt(0, 7.5, 2, -20.6 + UP, 9, 7);
+        lampAt(1, 4.6, 1.5, -17.3 + UP, 2.2, 3.5);
+        every(0, 9, 2.4, () => sfx.hum());
+      },
+      frame(t, k) {
+        const e = smooth(k);
+        cast.head.rotation.y = 0.8 + Math.round(Math.sin(t * 1.1) * 2) / 10;
+        hero().userData.setHead(0, 0.25 * smooth(part(t, 6, 7)));
+        cam(mix(2.9, 3.3, e), mix(1.75, 1.6, e), mix(-14.2, -15.1, e) + UP, 5.4, mix(0.95, 1.1, e), -22 + UP);
+        camera.zoom = mix(1, 1.35, e);
+      },
+    },
+    { // 4. One step: the guard hears it
+      enter() {
+        put(hero(), 3.35, -17 + UP, PI - 0.35);
+        put(cast.head, HEAD_AT[0], HEAD_AT[1] + UP, 0.8);
+        put(cat.obj, CAT_AT[0], CAT_AT[1] + UP, angle(...CAT_AT, ...HEAD_AT));
+        lampAt(0, 7.5, 2, -20.6 + UP, 9, 7);
+        lampAt(1, 4.6, 1.2, -16 + UP, 3.5, 4);
+        cue(1.1, () => sfx.loudStep());
+        cue(2.2, () => sfx.hear());
+      },
+      frame(t) {
+        if (t < 1.9) {
+          const back = smooth(part(t, 0.5, 1.1)) * 0.55;
+          put(hero(), 3.35 + back * 0.35, -17 + UP + back);
+          cam(5, 0.4, -15 + UP, 3.45, 0.32, -16.8 + UP);
+        } else {
+          const from = angle(...CAT_AT, ...HEAD_AT), to = angle(...CAT_AT, 4.9, -18);
+          cat.obj.rotation.y = from + turn(from, to) * smooth(part(t, 2.3, 2.9));
+          cone(cat, true, part(t, 2.6, 3.4));
+          cam(5.4, 1.5, -18.5 + UP, 8, mix(1.15, 1.3, part(t, 1.9, 5)), -22.4 + UP);
+          camera.zoom = mix(1, 1.35, smooth(part(t, 2.9, 4.6)));
+        }
+      },
+    },
+    { // 5. Run: down the corridor with the light just behind
+      enter() {
+        every(0, 5.1, 0.24, () => sfx.step());
+        every(0.2, 5, 1.1, () => sfx.siren());
+      },
+      frame(t) {
+        const x = 8 - t * 4.6, z = -16 + UP;
+        put(hero(), x, z, -R90);
+        hero().userData.setHead(0, 0);
+        put(cat.obj, x + 4.6 - t * 0.15, z - 0.5, -R90 + Math.sin(t * 3) * 0.3);
+        cone(cat, true, 1);
+        lampAt(0, x - 1.6, 1.6, z + 0.5, 4, 5);
+        lampAt(1, x + 3, 1.8, z, 4, 5, PALETTE.danger);
+        cam(x - 3.4, 0.75, z + 1, x + 0.4, 0.85, z - 0.1);
+        dark.style.opacity = t > 5.2 ? 1 : 0;
+      },
+    },
+    { // 6. Ghost: a dark room, and a message nobody asked for
+      enter() {
+        put(hero(), AWAY - 300, 200.85, PI);
+        const s = cast.ghost;
+        s.visible = true;
+        cue(1.6, () => sfx.message());
+        cue(4.8, () => sfx.message());
+      },
+      frame(t) {
+        const x = AWAY - 300, on = t > 1.5;
+        cast.ghost.userData.setOn(on);
+        lampAt(0, x - 0.1, 1.25, 200.45, on ? 2.6 : 1, 4, PALETTE.info);
+        if (t < 4.7) {
+          const e = smooth(t / 4.7);
+          cam(x + mix(2.2, 1.5, e), mix(1.45, 1.3, e), 198.3, x - 0.05, 0.95, 200.7);
+          hero().userData.setHead(on ? 0 : 0.3, 0);
+        } else {
+          const e = smooth((t - 4.7) / 4.3);
+          cam(x + mix(1.7, 1.2, e), mix(1.75, 1.5, e), mix(202.3, 201.4, e), x + 0.05, 1.02, 200);
+        }
+        dark.style.opacity = Math.max(1 - part(t, 0.2, 1), part(t, 8.6, 9));
+      },
+    },
+    { // 7. The target: guards, a camera, and the server
+      enter() {
+        cue(0.8, () => sfx.beat()); cue(2, () => sfx.beat()); cue(3.2, () => sfx.beat());
+        cue(5.1, () => sfx.beat()); cue(6.4, () => sfx.beat()); cue(7.3, () => sfx.beat());
+      },
+      frame(t) {
+        if (t < 5) {
+          const e = smooth(t / 5);
+          sun.intensity = 0.4;                                        // a little moonlight, to see the yard
+          put(cat.obj, mix(-12, -5, t / 5), -4, R90); cone(cat, true);
+          put(cat2.obj, mix(-5, -11, t / 5), 13.6, -R90); cone(cat2, true);
+          for (const [g, r] of [[cat, 5], [cat2, 5]]) { const l = g.obj.userData.lights[0]; l.distance = r; l.intensity = before.lamp; }
+          const c = cams[0];
+          c.obj.rotation.y = -R90 + Math.sin(t * 1.1) * 0.7;
+          c.cone.visible = true;
+          c.cone.userData.setAlert(0);
+          fitCone(c.cone, c.x, c.z, c.obj.rotation.y, c.cone.userData.range);
+          lampAt(0, -14, 3.2, 12, 5, 8);
+          cam(mix(-19, -11, e), mix(7.5, 9, e), mix(27, 18, e), mix(-11.5, -8, e), 0.5, mix(10, 0, e));
+        } else {
+          if (cat.obj.position.x < AWAY) for (const g of [cat, cat2]) { put(g.obj, AWAY, AWAY); cone(g, false); }
+          cams[0].cone.visible = false;
+          sun.intensity = before.sun;
+          const e = smooth((t - 5) / 3);
+          lampAt(0, -21, 2.2, -21 + UP, 3.5, 6, PALETTE.info);
+          lampAt(1, -20, 1.6, -23.6 + UP, 4, 4.5, PALETTE.danger);
+          cam(mix(-21.4, -20.4, e), mix(2.1, 1.5, e), mix(-18.7, -21.8, e) + UP, -20, 1.2, -25 + UP);
+        }
+        dark.style.opacity = Math.max(1 - part(t, 0, 0.4), part(t, 7.7, 8));
+      },
+    },
+    { // 8. The gate: the title, and the camera becomes the game's own
+      enter() {
+        put(player, start.x, start.z, start.face);
+        cue(0.4, () => sfx.door());
+        cue(1, () => { title.hidden = false; sfx.beat(); });
+        cue(5, () => { title.hidden = true; });
+      },
+      frame(t) {
+        const e = smooth(part(t, 3.2, 7.8)), v = gameView();
+        eye.set(start.x + 1.1, 1.3, start.z + 5.2).lerp(v.position, e);
+        look.set(start.x + 0.4, 1.25, start.z - 5).lerp(v.target, e);
+        dark.style.opacity = 1 - part(t, 0, 0.8);
+        box.classList.toggle('open', t > 6.6);                      // the black bars slide away
+      },
+    },
+  ];
+
+  function update(dt) {
+    if (!playing) return;
+    time += dt;
+    if (time >= total) { stop(); return; }
+    let i = shot < 0 ? 0 : shot;
+    while (i < SHOTS.length - 1 && time >= starts[i + 1]) i++;
+    if (i !== shot) {
+      shot = i;
+      cues = [];
+      clearStage();
+      PLAY[i].enter();
+    }
+    const t = time - starts[i];
+    for (const c of cues) if (!c.done && t >= c.t) { c.done = true; c.fn(); }
+    camera.zoom = 1;
+    PLAY[i].frame(t, t / SHOTS[i]);
+    // On an upright phone the picture widens, so the actors stay inside. The last shot ends in the game's own view.
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    const wide = aspect < 1.2 ? Math.min(70, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(FOV) / 2) * 1.2 / aspect))) : FOV;
+    camera.fov = i === SHOTS.length - 1 ? mix(wide, FOV, smooth(part(t, 3.2, 7.8))) : wide;
+    camera.aspect = aspect;
+    camera.position.copy(eye);
+    camera.lookAt(look);
+    camera.updateProjectionMatrix();
+    const now = LINES.find(([a, b]) => time >= a && time < b) || null;
+    if (now !== line) {
+      line = now;
+      words.textContent = '';
+      if (now) {
+        if (now[2]) { const b = document.createElement('b'); b.textContent = now[2]; words.append(b); }
+        words.append(now[3]);
+        words.className = now[2].toLowerCase();
+      }
+    }
+  }
+
+  function play() {
+    if (playing) return;
+    const lamps = guards.map(({ obj }) => obj.userData.lights[0]);
+    showAll();
+    before = {
+      sun: sun.intensity, lamp: lamps[0].intensity,
+      lamps: lamps.map((l) => ({ l, p: l.position.clone(), c: l.color.clone(), i: l.intensity, d: l.distance })),
+    };
+    for (const g of spare) g.obj.userData.body.visible = false;
+    const set = new THREE.Group();                                  // made new each time: art.js forgets pieces that leave the scene
+    cast = { set, students: Array.from({ length: 6 }, createStudent), head: createHead(), screens: Array.from({ length: 6 }, () => createDeskScreen('yes')) };
+    const room = new THREE.Group(), floor = createFloor(7, 7), wall = createWall(7, 2, 0.4), desk = createDeskScreen('ghost', true);
+    wall.position.set(0, 0, -2.6);
+    cast.ghost = desk;
+    room.add(floor, wall, desk);
+    room.position.set(AWAY - 300, 0, 200);
+    set.add(...cast.students, cast.head, ...cast.screens, room);
+    scene.add(set);
+    playing = true; time = 0; shot = -1; line = null;
+    words.textContent = '';
+    box.classList.remove('open');
+    box.hidden = false;
+  }
+  function stop() {                                                 // the end, or Skip
+    if (!playing) return;
+    playing = false;
+    clearStage();
+    for (const { l, p, c, i, d } of before.lamps) { l.position.copy(p); l.color.copy(c); l.intensity = i; l.distance = d; }
+    sun.color.set(0xffffff);
+    scene.remove(cast.set);
+    cast = null;
+    box.hidden = true;
+    onEnd();
+  }
+  return { camera, play, stop, update, get playing() { return playing; }, get time() { return time; }, seek(t) { time = t; } };
+}
+
+const angle = (ax, az, bx, bz) => Math.atan2(bx - ax, bz - az);
+const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));

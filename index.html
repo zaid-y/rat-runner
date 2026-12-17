@@ -18,7 +18,21 @@
       el.querySelector('p').textContent = msg;
       el.hidden = false;
     };
+    // After an update the browser can still hold an old copy of one file next to new ones, and then nothing starts.
+    // So the first time a file does not fit, download the game's files again and reload. At most once a minute.
+    function freshFiles() {
+      try {
+        if (Date.now() - (+sessionStorage.getItem('leak.fresh') || 0) < 60000) return false;
+        sessionStorage.setItem('leak.fresh', Date.now());
+      } catch (e) { return false; }
+      var own = performance.getEntriesByType('resource').map(function (r) { return r.name; })
+        .filter(function (u) { return u.indexOf(location.origin) === 0 && /\.(js|css)$/.test(u); });
+      Promise.all(own.map(function (u) { return fetch(u, { cache: 'reload' }); }))
+        .then(function () { location.reload(); }, function () { location.reload(); });
+      return true;
+    }
     window.addEventListener('error', function (e) {
+      if (!window.gameStarted && /export|import/.test(e.message || '') && freshFiles()) return;
       if (!window.gameStarted) window.showError('The game code failed to load: ' + (e.message || 'unknown error'));
     });
     setTimeout(function () {
@@ -64,6 +78,16 @@
       <div id="stick"><div id="knob"></div></div>
       <button id="btnE">E</button>
     </div>
+  </div>
+
+  <!-- Opening cutscene: black bars, the words, the title -->
+  <div id="cutscene" hidden>
+    <div id="cutDark"></div>
+    <div class="bar top"></div>
+    <div class="bar bottom"></div>
+    <h1 id="cutTitle" hidden><b>R</b>at <b>R</b>unner</h1>
+    <p id="cutWords"></p>
+    <button id="btnSkipCut" type="button">Skip (Esc)</button>
   </div>
 
   <!-- Screens -->
