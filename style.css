@@ -665,85 +665,91 @@ button.alt {
   color: #4c4a4c;
 }
 
-/* ---------- title menu (from the Canva design "RAT RUNNER") ---------- */
+/* ---------- title menu: over the live picture of the school at night (the 'menu' film in js/cutscene.js) ---------- */
 
-/* Behind the menu, How to play and Settings: the picture, darker to the right, with a warm glow on the hamster. */
-.titleback {
-  background:
-    linear-gradient(90deg, transparent 24%, rgba(0, 0, 0, 0.8) 62%),
-    radial-gradient(circle at 27% 69%, rgba(255, 215, 146, 0.31), transparent 24%),
-    #090a0d url(img/menu.jpg) center / cover;
+#menu {
+  --u: min(1vw, 1.7778vh);                /* the width of a 16:9 window is 100 units, so it all scales together */
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0 4vw 0 max(calc(9.5 * var(--u)), 8vw);      /* Ghost floats in the space on the left */
+  background: linear-gradient(90deg, rgba(9, 10, 13, 0.4), transparent 58%);
 }
 
-/* The design is 100 x 56.25 units. --u is one unit, so it all scales with the window. */
-.stage {
-  --u: min(1vw, 1.7778vh);
-  position: relative;
-  flex: none;
-  width: calc(100 * var(--u));
-  height: calc(56.25 * var(--u));
-}
+/* How to play and Settings: the same picture, darker. */
+.titleback { background: rgba(9, 10, 13, 0.66); }
 
-.stage h1 {
+/* Until the first live picture is ready: a still of the same view (taken from the game). */
+#menu::before, .titleback::before {
+  content: '';
   position: absolute;
-  left: calc(25.7 * var(--u));
-  top: calc(7.4 * var(--u));
+  inset: 0;
+  z-index: -1;                            /* behind the words */
+  background: #090a0d url(img/menu.png) center / cover;
+  image-rendering: pixelated;
+  transition: opacity 0.8s steps(5);
+  pointer-events: none;
+}
+.lit #menu::before, .lit .titleback::before { opacity: 0; }
+
+#menu h1 {
   margin: 0;
-  font: 600 calc(13 * var(--u)) / 1 'Handjet', 'Pixelify Sans', monospace;
+  font: 600 calc(16.4 * var(--u)) / 0.74 'Handjet', 'Pixelify Sans', monospace;
   text-transform: uppercase;
   white-space: nowrap;
   color: #fff;
+  text-shadow: calc(0.35 * var(--u)) calc(0.35 * var(--u)) 0 #823b32, calc(0.7 * var(--u)) calc(0.7 * var(--u)) 0 #090a0d;
+}
+#menu h1 span { display: block; }
+#menu h1 b { font-weight: inherit; color: #ffd792; }
+
+#menu p {
+  margin: calc(2.6 * var(--u)) 0 calc(3.4 * var(--u));
+  font-size: max(15px, calc(1.7 * var(--u)));
+  color: #d1b488;
+  text-shadow: 2px 2px 0 #090a0d;
 }
 
-.stage h1 b {
-  font-weight: inherit;
-  color: #ffd792;
-}
+#menu nav { display: flex; flex-direction: column; align-items: flex-start; }
 
-.stage nav {
-  position: absolute;
-  left: calc(59.4 * var(--u));
-  top: calc(26 * var(--u));
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-.stage button {
-  padding: 0;
+#menu nav button {
+  padding: calc(0.45 * var(--u)) calc(1 * var(--u)) calc(0.45 * var(--u)) 0;
   border: 0;
   background: none;
   color: #fff;
-  font-size: max(16px, calc(2.6 * var(--u)));
-  line-height: 1.25;
-}
-
-#btnNew {
-  margin-bottom: calc(1 * var(--u));
-  font-size: calc(6 * var(--u));
-  letter-spacing: 0.06em;
+  font-size: max(19px, calc(2.5 * var(--u)));
+  line-height: 1.2;
   white-space: nowrap;
+  text-shadow: 2px 2px 0 #090a0d;
 }
-
-.stage button:hover, .stage button:focus-visible {
-  color: #ffd792;
-  outline: none;
+#menu #btnNew { font-size: max(26px, calc(3.7 * var(--u))); }
+#menu nav button:hover, #menu nav button:focus-visible { color: #ffd792; outline: none; }
+/* No live picture, so no Ghost to show the line: a small square does it. */
+.still #menu nav button { position: relative; }
+.still #menu nav button:hover::before, .still #menu nav button:focus-visible::before {
+  content: '';
+  position: absolute;
+  left: -1.1em;
+  top: calc(50% - 0.2em);
+  width: 0.4em;
+  height: 0.4em;
+  background: #ffd792;
 }
+#menu nav button:disabled { color: #8f8a84; cursor: default; }
+#menu .ailog { position: absolute; right: 14px; bottom: 10px; color: #8f8a84; }
 
-.stage button:disabled {
-  color: #8f8a84;
-  cursor: default;
-}
-
-/* Upright phones: title on top, buttons at the bottom, the hamster between them. */
-@media (max-aspect-ratio: 1/1) {
-  .titleback { background-position: 0 0, 0 0, 22% center; }
-  .titleback { background-image: linear-gradient(0deg, rgba(0, 0, 0, 0.85) 18%, transparent 50%), none, url(img/menu.jpg); }
-  .stage { --u: 1.7vw; width: 100%; height: 100%; }
-  .stage h1 { left: 0; right: 0; top: 8vh; text-align: center; }
-  .stage nav { left: 0; right: 0; top: auto; bottom: 11vh; align-items: center; }
-  .stage button { padding: 4px 12px; font-size: 20px; }
-  #btnNew { font-size: 38px; }
+/* Upright phones and square windows: title on top, buttons at the bottom, the hamster between them. */
+@media (max-aspect-ratio: 5/4) {
+  #menu::before, .titleback::before { background-position: 76% center; }
+  #menu {
+    --u: min(1.7vw, 1.15vh);
+    align-items: center;
+    justify-content: flex-start;
+    padding: 9vh 16px 8vh;
+    text-align: center;
+    background: linear-gradient(0deg, rgba(9, 10, 13, 0.8) 12%, transparent 45%);
+  }
+  #menu nav { margin-top: auto; align-items: center; }
+  #menu nav button { padding: 8px 16px; }
 }
 
 /* ---------- opening cutscene ---------- */

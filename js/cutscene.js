@@ -76,6 +76,7 @@ const FILMS = {
       [34, 37.6, '', 'So do you.'],
     ],
   },
+  menu: { shots: [Infinity], lines: [], near: true },                            // behind the title menu: runs until the menu closes
   ghost: { shots: [5, 8, 7, 7], lines: [OUT, [6.2, 8.2, 'GHOST', 'You look tired.'], [8.8, 12.2, 'GHOST', 'Rest now. I pressed send for you.'], MORNING, THANKS] },
 };
 
@@ -503,8 +504,54 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
     },
   ];
 
+  // The title menu: the school at night. The hamster hides behind a planter while a guard walks past, and Ghost floats
+  // beside it, or flies to the menu line you point at (see point below).
+  const HIDE = [-6.1, -5.75], ROUND = 34, REACH = 14;                // seconds for one walk there and back, and how far it goes
+  const wish = new THREE.Vector3(), friendSpot = new THREE.Vector3();
+  function stars() {                                                  // small square stars, behind the roof
+    const at = [];
+    for (let i = 0; i < 90; i++) at.push(-42 + ((i * 73.7) % 92), 9.5 + ((i * 41.3) % 25), -50);
+    const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    return new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x8f8a84, size: 1, sizeAttenuation: false, fog: false }));
+  }
+  let aim = null, friendSize = 1, swayX = 0, swayY = 0, mouseX = 0, mouseY = 0, step = 0;
+  FILM_PLAY.menu = [{
+    enter() {
+      sun.intensity = 0.4;                                           // a little moonlight
+      cast.set.add(stars());
+      put(hero(), ...HIDE, -1.15);
+      friendSpot.set(HIDE[0] + 0.9, 1.35, HIDE[1] + 0.2);
+      friendSize = 1;
+      const l = cat.obj.userData.lights[0];
+      l.distance = 6; l.intensity = before.lamp;
+      lampAt(0, 0.5, 4.2, -13.5, 11, 13);
+      lampAt(1, HIDE[0] + 0.5, 2, HIDE[1] + 1.6, 4.5, 5);
+    },
+    frame(t) {
+      const r = ((t + 3) % ROUND) / ROUND, out = r < 0.5, x = out ? mix(-REACH, REACH, r * 2) : mix(REACH, -REACH, r * 2 - 1);
+      put(cat.obj, x, -9.3, (out ? R90 : -R90) + Math.sin(t * 0.9) * 0.45);
+      cone(cat, true);
+      // It looks over the planter, and ducks when the guard is close.
+      const near = smooth(1 - Math.abs(x - HIDE[0]) / 6);
+      hero().userData.setHead(mix(-0.12, 0.4, near), mix(0.4 * Math.round(Math.sin(t * 0.5) * 2) / 2, 0, near));
+      swayX += (mouseX - swayX) * Math.min(1, step * 3);
+      swayY += (mouseY - swayY) * Math.min(1, step * 3);
+      // The title is on the left, so the clock tower and the hamster are on the right. On an upright phone both are in the middle.
+      const ex = -9.5 + swayX * 0.35 + Math.sin(t * 0.13) * 0.25, upright = window.innerWidth < window.innerHeight * 1.25, way = upright ? 0.44 : 0.2;
+      cam(ex, 1.1 - swayY * 0.12, 0, ex + Math.sin(way) * 12, upright ? 1.9 : 2.75, -Math.cos(way) * 12);
+      if (aim) wish.set(aim.x, aim.y, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(3.2).add(camera.position);
+      else wish.set(HIDE[0] + 0.9, 1.35 - 0.45 * near, HIDE[1] + 0.2);
+      const k = Math.min(1, step * 7);
+      friendSpot.lerp(wish, k);
+      friendSize = mix(friendSize, aim ? 0.34 : 1, k);
+      friendAt(friendSpot.x, friendSpot.y, friendSpot.z, 0, friendSize);
+      lampAt(2, friendSpot.x, friendSpot.y, friendSpot.z + 0.4, aim ? 0.6 : 2, 3, PALETTE.info);
+    },
+  }];
+
   function update(dt) {
     if (!playing) return;
+    step = dt;
     time += dt;
     const waiting = film.wait && !pressed && time >= film.wait;
     if (waiting) time = film.wait + 0.01;
@@ -528,6 +575,7 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
     const wide = aspect < 1.2 ? Math.min(70, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(FOV) / 2) * 1.2 / aspect))) : FOV;
     camera.fov = film.toGame && i === film.shots.length - 1 ? mix(wide, FOV, smooth(part(t, 3.2, 7.8))) : wide;
     camera.aspect = aspect;
+    camera.far = film.near ? 60 : 300;                              // the menu: do not draw the second floor, which lies behind the school
     camera.position.copy(eye);
     camera.lookAt(look);
     camera.updateProjectionMatrix();
@@ -586,7 +634,7 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
     playing = true; time = 0; shot = -1; line = null; pressed = false;
     words.textContent = '';
     box.classList.remove('open');
-    box.hidden = false;
+    box.hidden = name === 'menu';                                  // the menu has its own words
   }
   function stop(skipped = false) {                                  // the end, or Skip
     if (!playing) return;
@@ -601,7 +649,10 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
     box.classList.remove('press');
     onEnd(skipped);
   }
-  return { camera, play, stop, update, press() { if (playing && film.wait && time >= film.wait) pressed = true; }, setLocks(n) { locksDone = n; }, get playing() { return playing; }, get time() { return time; }, seek(t) { time = t; } };
+  return { camera, play, stop, update, press() { if (playing && film.wait && time >= film.wait) pressed = true; }, setLocks(n) { locksDone = n; },
+    // For the menu film, from -1 to 1 across the screen: where the mouse is, and the menu line Ghost should go to (or null).
+    mouse(x, y) { mouseX = x; mouseY = y; }, point(at) { aim = at; },
+    get playing() { return playing; }, get time() { return time; }, seek(t) { time = t; } };
 }
 
 const angle = (ax, az, bx, bz) => Math.atan2(bx - ax, bz - az);

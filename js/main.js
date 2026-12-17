@@ -21,6 +21,7 @@ const SETTINGS = {
   platformSize: 100, bodyRadius: 0.45, guardRadius: 0.4,
   walkSpeed: 3, runSpeed: 5, response: 25, turnSpeed: 12,        // walking is silent, running is heard. response: how fast you reach your wanted speed
   runTime: 5, runRest: 7, runDelay: 0.6, runAgain: 0.3,          // stamina: seconds of running, seconds to recover it all, pause before that, and how full it must be after running out
+  menuSlow: 160,           // title menu: more ms than this for one picture = show a still picture instead of the live one
   stickRun: 0.9,                                                 // touch stick pushed further than this = run
   guardSpeed: 2.5, huntSpeed: 3.2, guardTurn: 4, guardTurnFast: 8, // turn speeds in radians per second
   guardRange: 8, guardAngleDeg: 60, hearRange: 4, guardWait: 0.8,
@@ -67,7 +68,7 @@ const ENDINGS = {
 };
 // The end credits: a heading, then its lines.
 const CREDITS = [
-  ['A game by', 'The Rat Runner team'],
+  ['A game by', 'RADABLARB'],
   ['Code and story', 'Made together with AI:', 'Claude Code, by Anthropic', 'the OpenCode game team'],
   ['Ghost', 'as itself'],
   ['Characters', 'Modelled with Tripo'],
@@ -75,7 +76,6 @@ const CREDITS = [
   ['Music', 'Made with Google AI'],
   ['Built with', 'Three.js'],
   ['Letters', 'Handjet', 'Pixelify Sans'],
-  ['Look inspired by', 'gridbasedfps by maeli'],
 ];
 const PUZZLE_HELP = 'squares to link 3 in a row. Each square shows its chance of working. Red squares are risky.';
 const AI_LINES = [
@@ -389,6 +389,7 @@ function start() {
     if (go && !paused && $('settings').hidden) { newGame(); return; }
     const step = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0;
     if (!step || list.hidden) return;
+    e.preventDefault();
     const items = [...list.querySelectorAll('button:not([hidden])')], at = items.indexOf(document.activeElement);
     items[at < 0 ? 0 : (at + step + items.length) % items.length].focus();
   }
@@ -495,9 +496,40 @@ function start() {
 
   // From the menu: the opening cutscene first, then the game. "Try again" and "Play again" go straight to the game.
   function newGame() {
+    cutscene.stop();                                               // the film behind the menu
     resetLevel();
     playFilm('intro', () => beginGame(false, true));
   }
+  // The title menu, over a film of the school at night. Ghost flies to the line you point at or reach with the arrows.
+  function openMenu() {
+    G.mode = 'start';
+    hud.hidden = true;
+    showScreen('menu');
+    cutscene.point(null);
+    cutscene.play('menu', () => {});
+  }
+  let menuItem = null;
+  function pickItem(el) {
+    const item = el && !el.disabled ? el : null;
+    if (item && item !== menuItem) sfx.key();
+    menuItem = item;
+    placeGhost();
+  }
+  function placeGhost() {                                          // in the space left of the line; an upright phone has none
+    const r = menuItem && !$('menu').hidden && menuItem.getBoundingClientRect();
+    const x = r ? r.left - window.innerHeight * 0.065 : 0;
+    cutscene.point(r && x > 20 ? { x: (x / window.innerWidth) * 2 - 1, y: 1 - ((r.top + r.height / 2) / window.innerHeight) * 2 } : null);
+  }
+  for (const b of $('menu').querySelectorAll('nav button')) {
+    b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') pickItem(b); });
+    b.addEventListener('pointerleave', () => pickItem(null));
+    b.addEventListener('focus', () => pickItem(b));
+    b.addEventListener('blur', () => pickItem(null));
+  }
+  window.addEventListener('resize', placeGhost);
+  window.addEventListener('pointermove', (e) => {
+    if (G.mode === 'start' && e.pointerType === 'mouse') cutscene.mouse((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
+  });
   function playFilm(name, done) {
     G.mode = 'cutscene';
     G.film = name;
@@ -965,8 +997,8 @@ function start() {
     if (G.mode !== 'pause') return;
     if (!quitAsked) { askQuit(true); return; }
     resetLevel();
-    hud.hidden = true;
     unpause('start', 'menu');
+    openMenu();
   });
   $('btnPause').addEventListener('click', (e) => { e.currentTarget.blur(); pauseGame(); });
   document.addEventListener('pointerlockchange', () => {
@@ -1491,10 +1523,20 @@ function start() {
   resetLevel();
   setGod(TESTING);
   $('god').hidden = !TESTING;
-  showScreen('menu');
+  openMenu();
   $('btnNew').disabled = false;
   $('btnNew').textContent = 'New Game';
-  setTimeout(() => { if (G.mode === 'start') renderer.compileAsync(scene, camera).catch(() => {}); }, 100);   // get the materials ready while you read the menu
+  // Get the materials ready first, then show the film: until then the menu is dark, but it already works.
+  // On a computer that is too slow for it, the buttons would lag, so the menu keeps the still picture instead.
+  let menuReady = false, menuStill = false;
+  const menuGaps = [];
+  function tooSlow(gap) {                                          // right after loading it is always slow, so skip 20 pictures, then take the middle one of 11. Over 600 ms: the browser is holding back a window you are not using
+    if (menuGaps.length >= 31 || gap > 600) return false;
+    menuGaps.push(gap);
+    return menuGaps.length === 31 && menuGaps.slice(20).sort((a, b) => a - b)[5] > S.menuSlow;
+  }
+  const menuShow = () => { menuReady = true; };
+  setTimeout(() => { if (G.mode === 'start') renderer.compileAsync(scene, camera).then(menuShow, menuShow); else menuShow(); }, 100);
 
   // Which song belongs to what is happening. None when you are caught.
   function updateMusic() {
@@ -1514,7 +1556,24 @@ function start() {
     const cutDt = Math.min(0.5, Math.max(0, (now - last) / 1000));
     last = now;
     updateMusic();
-    if (G.mode === 'start' || G.mode === 'credits') return;                                   // the menu covers everything: nothing to draw
+    if (G.mode === 'credits') return;                                 // a black screen: nothing to draw
+    if (G.mode === 'start') {                                         // the film behind the menu, at most 30 pictures a second
+      if (!menuReady || menuStill || now - drawn < 30) return;
+      if (tooSlow(now - drawn)) {
+        menuStill = true;
+        document.body.classList.remove('lit');
+        document.body.classList.add('still');
+        return;
+      }
+      guide.visible = friend.obj.visible = false;
+      cutscene.update(Math.min(0.2, (now - drawn) / 1000));
+      drawn = now;
+      updateArt(now / 1000);
+      showFronts(cutscene.camera);
+      renderer.render(scene, cutscene.camera);
+      document.body.classList.add('lit');                             // fades the film in
+      return;
+    }
     if (G.mode === 'cutscene') {                                      // its own clock: 60 seconds also on a slow computer
       placeCamera();
       guide.visible = friend.obj.visible = false;
