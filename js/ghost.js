@@ -4,7 +4,9 @@ import { createGhost, GHOST_ROWS } from './art.js';
 import { sfx, speak, hush, speechTimes } from './audio.js';
 
 export const GHOST = {
-  beat: 0.8, early: 0.3, late: 0.7,          // opening a lock: seconds between 3, 2, 1, and how far off "now" you may press
+  // Opening a lock (QTE): a line crosses the bar in `sweep` seconds; press E while it is in Ghost's blue zone. The zone
+  // is `zone` of the bar wide (`learn` on the first lock), and starts somewhere between `from` and `to`.
+  qte: { sweep: 1.8, zone: 0.16, learn: 0.28, from: 0.4, to: 0.78 },
   lockReach: 1.7, missAlert: 0.15, missHeard: 6,
   trickReach: 11, blind: 6, noise: 5, hears: 15, rest: 5,   // Q: metres to a machine, seconds it lasts, metres the noise carries, seconds to recover
 };
@@ -19,12 +21,12 @@ export const SAYS = {
   // After each lock, by the door's `after` number in js/school.js, from -1.
   opened: {
     '-1': ['There. Neither of us could do that alone.', 'A camera watches the path. Stand near it and press Q: I will cover its eye.', 'Or keep behind the bushes on the left. I will be next to you.'],
-    0: ['Three, two, one. We are getting good at this.'],
+    0: ['Right in the zone. We are getting good at this.'],
     1: ['We are in. The computer is at the back wall.'],
     2: ['You read what I am, and you still pressed on three.'],
   },
-  early: 'Too early. Wait for my "now".',
-  late: 'Too late. Once more, with me.',
+  early: 'Too early. Wait until the line reaches my blue zone.',
+  late: 'Too late. It went past my zone. Once more, with me.',
   busy: 'Give me a moment. That takes a lot out of me.',
   blind: ['I am covering its eye. Six seconds. Go!', 'Covered. Go!'],
   noise: ['They are looking at me. Go!', 'Over here, cats!'],

@@ -824,13 +824,14 @@ function start() {
     clearChat();
     for (const t of SAYS.plugged) say('GHOST', t);
   }
-  // Locks: Ghost counts 3, 2, 1 inside the lock and you press E on "now". Every door with a `stand` is one.
+  // Locks: a QTE bar. A line runs across it; press E while the line is in Ghost's blue zone. Every door with a `stand` is one.
   const reach = (d) => (d.w > 3 ? d.w / 2 : GHOST.lockReach);
   const locks = () => doors.filter((d) => d.stand && !d.open && d.after < G.files && isUp(d.z) === isUp());
   const nearLock = () => (withYou() && locks().find((d) => dist(P.x, P.z, ...d.stand) < reach(d))) || null;
   function startLock(d) {
     if (G.job) { G.job.end(); G.job = null; }                        // it drops what it was doing: you need it here
-    G.sync = { d, t: -0.4, n: -1 };
+    const Q = GHOST.qte, w = d.after < 0 ? Q.learn : Q.zone;
+    G.sync = { d, t: -0.4, w, at: Q.from + Math.random() * Math.max(0, Q.to - Q.from - w), inZone: false };
     clearChat();
     friend.go(d.x, 1.5, d.z + (d.w < d.d ? 0 : 0.3));
   }
@@ -848,8 +849,9 @@ function start() {
     for (const g of guards) if (g.state === 'patrol' && dist(g.x, g.z, P.x, P.z) < GHOST.missHeard) investigate(g, P.x, P.z);
   }
   function pressLock() {
-    const { d, t } = G.sync;
-    if (t < GHOST.beat * 3 - GHOST.early) { missLock(SAYS.early); return; }
+    const { d, t, at, w } = G.sync, p = t / GHOST.qte.sweep;
+    if (p < at) { missLock(SAYS.early); return; }
+    if (p > at + w) { missLock(SAYS.late); return; }
     endLock();
     openLocks(d.after);
     G.team.doors++;
@@ -950,9 +952,20 @@ function start() {
     if (!s) return;
     if (dist(P.x, P.z, ...s.d.stand) > reach(s.d) + 1) { endLock(); return; }
     s.t += dt;
-    const n = Math.min(3, Math.floor(s.t / GHOST.beat));
-    if (n !== s.n && n >= 0) { s.n = n; sfx.count(n); }
-    if (s.t > GHOST.beat * 3 + GHOST.late) missLock(SAYS.late);
+    const p = s.t / GHOST.qte.sweep, inZone = p >= s.at && p <= s.at + s.w;
+    if (inZone && !s.inZone) sfx.count(3);                          // a ping as the line enters the zone
+    s.inZone = inZone;
+    if (p > 1) missLock(SAYS.late);
+  }
+  // The QTE bar while a lock is open: where the line is, and Ghost's zone.
+  function showQte() {
+    const s = G.sync, bar = $('qte');
+    bar.hidden = !s;
+    if (!s) return;
+    $('qteZone').style.left = `${s.at * 100}%`;
+    $('qteZone').style.width = `${s.w * 100}%`;
+    $('qteLine').style.left = `${Math.max(0, Math.min(1, s.t / GHOST.qte.sweep)) * 100}%`;
+    bar.classList.toggle('hot', s.inZone);
   }
   // The face at the bottom left: dim when it is gone, how rested it is, and what Q would do now.
   let chipShown = '';
@@ -1439,9 +1452,7 @@ function start() {
     showStamina();
     const aim = G.job || G.sync ? null : trickTarget();
     showGhost(!aim ? '' : G.rest > 0 ? 'Resting' : `${isTouch() ? 'Tap me' : 'Q'}: ${aim.cone ? 'Cover the camera' : aim.label}`, G.job ? 1 : G.rest / GHOST.rest, !lost);
-    const n = G.sync ? G.sync.n : -1, count = $('count');
-    count.hidden = n < 0;
-    if (n >= 0) { count.textContent = ['3', '2', '1', 'E!'][n]; count.className = n === 3 ? 'now' : ''; }
+    showQte();
     aimEl.hidden = !aim || G.rest > 0;
     if (aim) {
       tmp.set(aim.x, aim.cone ? 3 : 2.3, aim.z).project(camera);
@@ -1454,11 +1465,11 @@ function start() {
     const tap = document.body.classList.contains('touch') ? 'Tap' : 'Press';
     if (!G.hack) {
       const term = nearTerminal(), shut = doors.find((d) => !d.open && dist(P.x, P.z, d.x, d.z) < 2.5);
-      if (G.sync) prompt = G.sync.n < 3 ? 'Wait for it...' : '';
+      if (G.sync) prompt = `${tap} E while the line is in Ghost's blue zone`;
       else if (term) prompt = `${tap} ${term.prompt}`;
       else if (nearStairs()) prompt = `${tap} ${nearStairs().prompt}`;
       else if (nearSocket()) prompt = `${tap} E to plug Ghost in`;
-      else if (nearLock()) prompt = `${tap} E, then E again when Ghost has counted 3, 2, 1`;
+      else if (nearLock()) prompt = `${tap} E to open the lock with Ghost`;
       else if (nearPad()) prompt = 'Step onto the ring to get out';
       else if (shut) prompt = shut.prompt;
     }
@@ -1592,7 +1603,7 @@ function start() {
     }
     if (prompt !== lastPrompt) { promptEl.textContent = prompt; lastPrompt = prompt; }
     for (const q of guards) q.mark.textContent = '';
-    aimEl.hidden = $('count').hidden = true;
+    aimEl.hidden = $('qte').hidden = true;
     showStamina();
     const boss = nr.bossInfo ? nr.bossInfo() : null;
     const showBoss = !!boss && !G.hack;
