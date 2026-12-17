@@ -10,7 +10,7 @@ import { createWorld, deskSize } from './world.js';
 import { createPuzzle, PUZZLE_RULES } from './puzzle.js';
 import { createNetrunner, NR } from './netrunner.js';
 import { floorForStage } from './floors.js';
-import { unlockAudio, setVolume, sfx } from './audio.js';
+import { unlockAudio, setVolume, sfx, speak, hush } from './audio.js';
 import { createCutscene } from './cutscene.js';
 
 const TEXT = LEVEL.text;
@@ -412,7 +412,7 @@ function start() {
   let chatQueue = [], chatT = 0;
   const say = (who, text, cls = '') => chatQueue.push({ who, text, cls });
   const sayNow = (who, text) => { chatQueue.unshift({ who, text, cls: '' }); chatT = 0; };   // urgent: skips the queue
-  function clearChat() { chatQueue = []; chatT = 0.6; chatEl.textContent = ''; }
+  function clearChat() { chatQueue = []; chatT = 0.6; chatEl.textContent = ''; hush(); }
   function updateChat(dt) {
     chatT -= dt;
     if (chatT > 0 || !chatQueue.length) return;
@@ -424,6 +424,7 @@ function start() {
     while (chatEl.children.length > 4) chatEl.firstChild.remove();
     [...chatEl.children].forEach((c, i, all) => c.classList.toggle('old', i < all.length - 2));
     sfx.message();
+    if (m.cls) hush(); else speak(m.who, m.text, { limit: 2.4, delay: 0.16 });      // files are read, not said
     chatT = S.chatGap;
   }
 
@@ -743,6 +744,7 @@ function start() {
     if (G.mode !== 'play') return;
     G.mode = 'pause';
     pausedAt = performance.now();
+    hush();
     releaseAll();
     unlockPointer();
     askQuit(false);

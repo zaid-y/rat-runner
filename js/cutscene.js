@@ -5,7 +5,7 @@
 // without a lamp of their own are lit by the lamps of guards who are not in the shot.
 import * as THREE from 'three';
 import { createStudent, createHead, createDeskScreen, createFloor, createWall, PALETTE } from './art.js';
-import { sfx } from './audio.js';
+import { sfx, speak, hush, speechTimes } from './audio.js';
 
 const HEAD_AT = [6.9, -22.2], CAT_AT = [8.5, -22.4];                   // where they talk in the head's office
 const UP = -60, PI = Math.PI, R90 = PI / 2;
@@ -37,7 +37,7 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 300);
   const eye = new THREE.Vector3(), look = new THREE.Vector3();
   const starts = SHOTS.map((_, i) => SHOTS.slice(0, i).reduce((a, b) => a + b, 0)), total = SHOTS.reduce((a, b) => a + b, 0);
-  let playing = false, time = 0, shot = -1, line = null, cast = null, before = null, cues = [];
+  let playing = false, time = 0, shot = -1, line = null, typing = null, cast = null, before = null, cues = [];
 
   const cat = guards[0], cat2 = guards[1], spare = guards.slice(2, 5);  // spare: their bodies hide, their lamps light the set
   const put = (o, x, z, face) => { o.position.set(x, 0, z); if (face !== undefined) o.rotation.y = face; };
@@ -280,10 +280,24 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
     if (now !== line) {
       line = now;
       words.textContent = '';
+      typing = null;
       if (now) {
         if (now[2]) { const b = document.createElement('b'); b.textContent = now[2]; words.append(b); }
-        words.append(now[3]);
+        // The letters appear with the voice. The ones still to come are there but unseen, so the line does not move.
+        const said = document.createElement('span'), rest = document.createElement('span');
+        rest.style.visibility = 'hidden';
+        words.append(said, rest);
+        typing = { said, rest, text: now[3], from: now[0], times: speechTimes(now[3], (now[1] - now[0]) * 0.7), n: -1 };
+        speak(now[2], now[3], { times: typing.times });
         words.className = now[2].toLowerCase();
+      }
+    }
+    if (typing) {
+      const n = typing.times.filter((at) => at <= time - typing.from).length;
+      if (n !== typing.n) {
+        typing.n = n;
+        typing.said.textContent = typing.text.slice(0, n);
+        typing.rest.textContent = typing.text.slice(n);
       }
     }
   }
@@ -314,6 +328,7 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
   function stop() {                                                 // the end, or Skip
     if (!playing) return;
     playing = false;
+    hush();
     clearStage();
     for (const { l, p, c, i, d } of before.lamps) { l.position.copy(p); l.color.copy(c); l.intensity = i; l.distance = d; }
     sun.color.set(0xffffff);

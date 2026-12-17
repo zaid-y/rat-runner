@@ -24,7 +24,7 @@ export function unlockAudio() {
 
 const ready = () => ctx && ctx.state === 'running';
 
-function tone(freq, dur, type = 'sine', vol = 0.2, slideTo = 0, delay = 0) {
+function tone(freq, dur, type = 'sine', vol = 0.2, slideTo = 0, delay = 0, to = out) {
   if (!ready()) return;
   const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type;
@@ -33,7 +33,7 @@ function tone(freq, dur, type = 'sine', vol = 0.2, slideTo = 0, delay = 0) {
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(out);
+  o.connect(g).connect(to);
   o.start(t);
   o.stop(t + dur + 0.05);
 }
@@ -53,6 +53,47 @@ function noise(dur, vol, freq) {
   src.connect(f).connect(g).connect(out);
   src.start(t);
   src.stop(t + dur + 0.05);
+}
+
+// Voices: nobody says real words, everyone goes "bip pip pip" while their text appears. Each speaker has a pitch (Hz),
+// a wave shape and a loudness. '' is the storyteller. Change a voice here.
+const VOICES = {
+  HEAD: [175, 'square', 0.1],                     // low and heavy
+  GUARD: [300, 'sawtooth', 0.1],                  // a gruff cat
+  GHOST: [560, 'square', 0.1],                   // a computer
+  '': [820, 'triangle', 0.16],                    // small and soft
+};
+const LETTER = 0.055, COMMA = 0.16, STOP = 0.3;   // seconds each one takes
+
+// When each letter of the text is said, in seconds from the start. Faster if it would take longer than max.
+export function speechTimes(text, max = Infinity) {
+  let t = 0;
+  const times = [...text].map((c) => { const at = t; t += c === ',' ? COMMA : '.?!'.includes(c) ? STOP : LETTER; return at; });
+  const last = times.length ? times[times.length - 1] : 0;
+  return last > max ? times.map((x) => x * max / last) : times;
+}
+
+let voice = null;                                 // the gain of whoever is talking: only one at a time
+export function hush() {
+  if (!voice) return;
+  voice.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
+  voice = null;
+}
+// Says the text at the given times, and stops after limit seconds. The sound card keeps the rhythm, not the picture.
+export function speak(who, text, { times = speechTimes(text), limit = Infinity, delay = 0 } = {}) {
+  hush();
+  const v = VOICES[who];
+  if (!v || !ready()) return;
+  voice = ctx.createGain();
+  voice.connect(out);
+  const [pitch, shape, vol] = v;
+  let last = -1;
+  [...text.toLowerCase()].forEach((c, i) => {
+    if (!/[a-z0-9]/.test(c) || times[i] > limit || times[i] - last < 0.085) return;     // about every second letter
+    last = times[i];
+    const f = pitch * ('aeiou'.includes(c) ? 0.84 : 1 + (c.charCodeAt(0) % 5) * 0.06);  // vowels "bip", the rest "pip"
+    tone(f, 0.06, shape, vol, f * 1.25, delay + times[i], voice);
+  });
 }
 
 export const sfx = {
