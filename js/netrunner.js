@@ -33,8 +33,8 @@ export const NR = {
   shake: { time: 0.25, tilt: 0.03 },                                   // seconds, and radians at the start
   ghost: { time: 4, rest: 10, throw: 9, draws: 14 },                    // Q: Ghost draws them away
   // The gun (Lead's numbers): 4 shots a second, instant hit, 25 m, walls block shots, each shot adds 3% danger.
-  // Hits to kill per enemy; the Watchdog cannot die, but 5 hits stun it for 3 s.
-  gun: { cooldown: 0.25, range: 25, noise: 0.03, hp: { bot: 2, eye: 3, fly: 1, turret: 3 }, dogHits: 5, dogStun: 3 },
+  // It kills nobody: after this many hits an enemy is stunned for 5 s, then it wakes up.
+  gun: { cooldown: 0.25, range: 25, noise: 0.03, stun: 5, hits: { bot: 2, eye: 3, fly: 1, turret: 3, dog: 5 } },
   fov: 75, diveTime: 1, fogNear: 9, fogFar: 30,
 };
 const R90 = Math.PI / 2, CELL = 0.5;
@@ -82,7 +82,7 @@ export function createNetrunner() {
   camera.add(gun);
 
   const S = { active: false, num: 6, F: null, group: null, x: 0, z: 0, yaw: 0, pitch: 0, danger: 0, t: 0, dive: 0,
-    seen: false, stepT: 0, stun: 0, immune: 0, shake: 0, over: false, clarity: 3, timer: 0, gunCd: 0, kills: 0,
+    seen: false, stepT: 0, stun: 0, immune: 0, shake: 0, over: false, clarity: 3, timer: 0, gunCd: 0,
     solids: [], sight: [], pad: [], walk: 13, nav: null,
     gears: [], hole: null, bots: [], eyes: [], belts: [], fires: [], bugs: [], power: null, turrets: [], traps: [],
     file: null, dog: null, bowl: null, trail: [], decoy: null, ghostCd: 0 };
@@ -307,7 +307,7 @@ export function createNetrunner() {
 
   // ---------------------------------------------------------------- bots
   function search(b, x, z, ev) {
-    if (b.dead || (b.mood === 'chase' && b.lost < NR.bot.loseSight)) return;
+    if (b.dead || b.stun > 0 || (b.mood === 'chase' && b.lost < NR.bot.loseSight)) return;
     if (b.mood === 'patrol') ev.push({ type: 'hear' });
     Object.assign(b, { mood: 'search', held: false, tx: x, tz: z, wait: NR.bot.search, next: null });
   }
@@ -355,11 +355,19 @@ export function createNetrunner() {
     }) || null;
   }
 
+  // Counts down a stun and wakes the enemy at the end. True while it is out.
+  function stunned(e, dt) {
+    if (!(e.stun > 0)) return false;
+    e.stun -= dt;
+    if (e.stun <= 0) e.obj.userData.setStunned(false);
+    return true;
+  }
+
   // ---------------------------------------------------------------- the other floor pieces
   function updateEyes(dt) {
     const I = NR.ids;
     for (const e of S.eyes) {
-      if (e.dead) continue;
+      if (stunned(e, dt)) continue;
       e.angle = e.face + I.swing * Math.sin((S.t * 2 * Math.PI) / I.period + e.phase);   // one 90 degree sweep every 4 s
       if (S.decoy) e.angle = Math.atan2(S.decoy.x - e.x, S.decoy.z - e.z);               // everything stares at Ghost
       e.sees = canSee(e.x, e.z, e.angle, I.view, I.half, S.x, S.z);
@@ -389,8 +397,7 @@ export function createNetrunner() {
   function updateBugs(dt, ev) {
     const Bg = NR.bug;
     for (const b of S.bugs) {
-      if (b.dead) continue;
-      if (b.stun > 0) { b.stun -= dt; if (b.stun <= 0) b.obj.userData.setStunned(false); continue; }
+      if (stunned(b, dt)) continue;
       const d = dist(b.x, b.z, S.x, S.z);
       if (b.recoil > 0) {                                            // backs off after a bite
         b.recoil -= dt;
@@ -414,7 +421,6 @@ export function createNetrunner() {
     }
     for (let i = 0; i < S.bugs.length; i++) for (let j = i + 1; j < S.bugs.length; j++) {   // keep the swarm from stacking
       const a = S.bugs[i], c = S.bugs[j], dx = c.x - a.x, dz = c.z - a.z, d = Math.hypot(dx, dz);
-      if (a.dead || c.dead) continue;
       if (d < 0.6 && d > 1e-4) { const k = (0.6 - d) / 2 / d; a.x -= dx * k; a.z -= dz * k; c.x += dx * k; c.z += dz * k; }
     }
     if (S.power) {
@@ -425,7 +431,7 @@ export function createNetrunner() {
   function updateTurrets(dt, ev) {
     const Tr = NR.turret;
     for (const t of S.turrets) {
-      if (t.dead) continue;
+      if (stunned(t, dt)) continue;
       const sweep = t.face + Tr.swing * Math.sin((S.t * 2 * Math.PI) / Tr.period);
       const want = S.decoy ? Math.atan2(S.decoy.x - t.x, S.decoy.z - t.z) : t.sees ? Math.atan2(S.x - t.x, S.z - t.z) : sweep;   // locks on to you while it can see you
       t.angle += Math.max(-Tr.turn * dt, Math.min(Tr.turn * dt, wrap(want - t.angle)));
@@ -508,11 +514,7 @@ export function createNetrunner() {
     S.timer -= dt;
     g.obj.userData.setTime(S.timer);
     if (S.timer <= 0) { ev.push({ type: 'lose', why: 'time' }); return; }
-    if (g.stun > 0) {                                                // shot 5 times: it stands dazed for a moment
-      g.stun -= dt;
-      if (g.stun <= 0) { g.obj.userData.setStunned(false); g.next = null; }
-      return;
-    }
+    if (stunned(g, dt)) { g.next = null; return; }
     if (g.distract > 0) {
       if (goTo(g, S.bowl.x, S.bowl.z + 0.9, D.speed, dt, D.radius)) {
         if (!g.eating) { g.eating = true; g.obj.userData.setDistracted(true); }
@@ -597,8 +599,8 @@ export function createNetrunner() {
     if (flat > 1e-6) stop = Math.min(stop, rayLength(o.x, o.z, d.x / flat, d.z / flat, G2.range * flat, S.sight) / flat);
     if (d.y < -1e-6) stop = Math.min(stop, -o.y / d.y);
     const enemies = [
-      ...S.bots.filter((e) => !e.dead).map((e) => ['bot', e]), ...S.eyes.filter((e) => !e.dead).map((e) => ['eye', e]),
-      ...S.bugs.filter((e) => !e.dead).map((e) => ['fly', e]), ...S.turrets.filter((e) => !e.dead).map((e) => ['turret', e]),
+      ...S.bots.filter((e) => !e.dead).map((e) => ['bot', e]), ...S.eyes.map((e) => ['eye', e]),
+      ...S.bugs.map((e) => ['fly', e]), ...S.turrets.map((e) => ['turret', e]),
       ...(S.dog ? [['dog', S.dog]] : []),
     ];
     let best = null, bestT = stop;
@@ -614,22 +616,17 @@ export function createNetrunner() {
     ev.push({ type: 'shoot' });
     if (!best) return;
     const [kind, e, point] = best;
-    if (kind === 'dog') {
-      e.obj.userData.hit(point);
-      if (e.stun > 0) return;
-      e.hits = (e.hits || 0) + 1;
-      if (e.hits >= G2.dogHits) { e.hits = 0; e.stun = G2.dogStun; e.obj.userData.setStunned(true); ev.push({ type: 'dogStun' }); }
-      else ev.push({ type: 'hitEnemy' });
-      return;
-    }
-    e.hp = (e.hp ?? G2.hp[kind]) - 1;
-    if (e.hp > 0) { e.obj.userData.hit(point); ev.push({ type: 'hitEnemy' }); return; }
-    e.dead = true;
-    e.sees = false;
-    if (e.mark) e.mark.visible = false;
-    e.obj.userData.die();
-    S.kills++;
-    ev.push({ type: 'kill', kind });
+    const body = e.obj.userData;
+    body.hit(point);
+    if (e.stun > 0) return;                                          // already out: more shots do not make it longer
+    e.hits = (e.hits || 0) + 1;
+    if (e.hits < G2.hits[kind]) { ev.push({ type: 'hitEnemy' }); return; }
+    Object.assign(e, { hits: 0, stun: G2.stun, sees: false });
+    if (kind === 'bot') { Object.assign(e, { mood: 'patrol', next: null, sus: 0 }); e.mark.visible = false; }   // it forgets you
+    if (kind === 'eye') body.setAlert(0);
+    if (kind === 'turret') { e.watch = 0; body.setCharge(0); body.setLaser(0); }
+    body.setStunned(true);
+    ev.push({ type: 'stun', kind });
   }
 
   const near = (o, r = NR.useReach) => o && dist(S.x, S.z, o.x, o.z) < r;
@@ -665,6 +662,7 @@ export function createNetrunner() {
       if (S.over) return null;                                       // already caught
       const b = victim();
       if (b) {
+        if (b.stun > 0) b.obj.userData.setStunned(false);
         b.dead = true; b.obj.userData.setDown(true); b.cone.visible = false;
         burst('hit', b.x, 1.1, b.z);
         burst('dust', b.x, 0.1, b.z, { wait: 0.25 });                // as it lands on its back
@@ -677,12 +675,12 @@ export function createNetrunner() {
         S.power.cd = NR.power.recharge;
         S.power.obj.userData.zap(NR.power.radius);
         for (const bug of S.bugs) {
-          if (bug.dead || dist(bug.x, bug.z, S.power.x, S.power.z) > NR.power.radius) continue;
-          bug.stun = NR.power.stun; bug.obj.userData.setStunned(true);
+          if (dist(bug.x, bug.z, S.power.x, S.power.z) > NR.power.radius) continue;
+          bug.stun = Math.max(bug.stun, NR.power.stun); bug.obj.userData.setStunned(true);
           burst('zap', bug.x, 0.7, bug.z);
         }
         const from = new THREE.Vector3(S.power.x, 1.4, S.power.z);
-        arcs.userData.strike(S.bugs.filter((bug) => !bug.dead && bug.stun > 0).map((bug) => [from, new THREE.Vector3(bug.x, 0.6, bug.z)]));
+        arcs.userData.strike(S.bugs.filter((bug) => bug.stun > 0).map((bug) => [from, new THREE.Vector3(bug.x, 0.6, bug.z)]));
         return { type: 'zap' };
       }
       if (S.bowl && !S.bowl.used && S.dog.awake && near(S.bowl)) {
@@ -757,7 +755,7 @@ export function createNetrunner() {
     },
 
     // One step. input: { fwd, side, turn, run, fire, frozen }. Returns events: step, hear, chase, gear, cage, ready, ambush, fall,
-    // hit, shot, trap, alarm, shoot, hitEnemy, kill, dogStun, win and lose. hit and shot say where they came from: top (ahead of
+    // hit, shot, trap, alarm, shoot, hitEnemy, stun, win and lose. hit and shot say where they came from: top (ahead of
     // you), right, bottom or left.
     update(dt, input) {
       const ev = [];
@@ -799,7 +797,7 @@ export function createNetrunner() {
           }
         }
         S.seen = false;
-        for (const b of S.bots) if (!b.dead) updateBot(b, dt, run, ev);
+        for (const b of S.bots) if (!b.dead && !stunned(b, dt)) updateBot(b, dt, run, ev);
         updateEyes(dt);
         updateFires(dt, ev);
         updateBugs(dt, ev);

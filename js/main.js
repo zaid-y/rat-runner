@@ -282,6 +282,8 @@ function start() {
   // default action, and browsers then hold back the matching mouse events until the button is up.
   document.addEventListener('pointermove', (e) => {                // mouse look while the pointer is locked
     if (e.pointerType !== 'mouse' || !(G.inNet && G.mode === 'play' && !G.hack && pointerLocked())) return;
+    // Browsers sometimes report their own re-centring of the hidden pointer as one huge move. No hand does that: skip it.
+    if (Math.hypot(e.movementX, e.movementY) > Math.min(window.innerWidth, window.innerHeight) / 2) return;
     nr.look(e.movementX * S.netLookMouse, (S.invertY ? -1 : 1) * e.movementY * S.netLookMouse);
   });
   // Let go of the trigger. While another button is still down, the browser reports it as a move, not as "up".
@@ -787,7 +789,10 @@ function start() {
   const pointerLocked = () => document.pointerLockElement === canvas;
   function lockPointer() {
     if (isTouch() || pointerLocked() || !canvas.requestPointerLock) return;
-    try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* drag to look still works */ }
+    // Raw mouse movement: no acceleration and no jumps from the browser re-centring the pointer. Not every system has it.
+    const lock = async (raw) => canvas.requestPointerLock(raw);
+    lock({ unadjustedMovement: true }).catch((e) => { if (e.name === 'NotSupportedError') return lock(); })
+      .catch(() => { /* drag to look still works */ });
   }
   function unlockPointer() {
     if (!pointerLocked()) return;
@@ -1510,8 +1515,7 @@ function start() {
       if (e.type === 'step') sfx.step();
       else if (e.type === 'shoot') sfx.shoot();
       else if (e.type === 'hitEnemy') sfx.hitEnemy();
-      else if (e.type === 'kill') sfx.kill();
-      else if (e.type === 'dogStun') { sfx.kill(); sayNow('GHOST', 'It is dazed for 3 seconds. Go!'); }
+      else if (e.type === 'stun') { sfx.stun(); if (e.kind === 'dog') sayNow('GHOST', 'It is stunned for 5 seconds. Go!'); }
       else if (e.type === 'hear') sfx.hear();
       else if (e.type === 'chase') sfx.alarm();
       else if (e.type === 'gear') sfx.hacked();

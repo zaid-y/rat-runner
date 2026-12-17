@@ -97,9 +97,9 @@
 //   createBell(), createSocket()   a red bell on a wall, and the network socket that brings Ghost upstairs (setOn(bool)).
 //
 // GUNFIRE (server part): createGun() goes on the camera; see the notes above createGun at the end of this file.
-//   Enemies (captcha bot, IDS man, fly, turret, and their block fallbacks) have userData.hit(point?), die() and revive();
-//   userData.dead / userData.gone. The Watchdog has hit() and setStunned(bool) but cannot die.
-// MODELS: the hamster, the cat guards and the 4 maze enemies load from models/*.glb. If one fails to load (or takes over 10 s), a
+//   Enemies (captcha bot, IDS man, fly, turret, and their block fallbacks) and the Watchdog have userData.hit(point?)
+//   and setStunned(bool). Nobody dies.
+// MODELS: the hamster, the cat guards, the 4 maze enemies and the gun load from models/*.glb. If one fails to load (or takes over 10 s), a
 // warning goes to the browser console and that piece uses its old block shape, with the same userData hooks.
 
 import * as THREE from 'three';
@@ -1471,8 +1471,8 @@ const loadModel = async (file) => {
     return null;
   }
 };
-const [HAMSTER, CAT, LIZARD, GUNNER, FLY, IDS_MAN, HEAD] = await Promise.all(
-  ['hamster', 'guard-cat', 'captcha-lizard', 'gunner', 'fly', 'ids-man', 'head'].map(loadModel));
+const [HAMSTER, CAT, LIZARD, GUNNER, FLY, IDS_MAN, HEAD, CHEESE_GUN] = await Promise.all(
+  ['hamster', 'guard-cat', 'captcha-lizard', 'gunner', 'fly', 'ids-man', 'head', 'cheese-gun'].map(loadModel));
 
 // A model in a group scaled to size. Add eyes and lights to it in the model's own units.
 function modelRig(model, size) {
@@ -1751,7 +1751,7 @@ export function createWatchdog() {
     sparks[0].visible = stunned && blink;
     sparks[1].visible = stunned && !blink;
   });
-  return shootable(root, 1.3, false);
+  return shootable(root, 1.3);
 }
 
 export function createBowl() {
@@ -2326,56 +2326,35 @@ function burst(parent, at, count, speed, size, life = 0.7) {
   });
 }
 
-// Adds hit() and die() to an enemy. height: where on the body the sparks come from, in metres.
-//   hit(point?)   sparks where the shot landed (a world point; default the middle of the body) and a small flinch.
-//   die()         a burst of bits, the body squashes into the floor in steps, then the enemy hides itself. Its vision
-//                 cone (a child named 'visionCone') hides at once. Returns the time it takes, 0.45 s.
-//                 userData.dead turns true at once; userData.gone turns true when it has vanished.
-//   revive()      back to normal, for when a floor is rebuilt.
-// canDie = false (the Watchdog): only hit() is added.
-const DEATH_TIME = 0.45;
-function shootable(root, height, canDie = true) {
+// Adds hit() and, if it has none of its own, setStunned() to an enemy. height: where the sparks come from, in metres.
+//   hit(point?)        sparks where the shot landed (a world point; default the middle of the body) and a small flinch.
+//   setStunned(bool)   falls over if it can (setDown), else slumps; blue sparks over it, and its vision cone (a child
+//                      named 'visionCone') is hidden.
+function shootable(root, height) {
   const prev = root.userData._tick;
   const centre = new THREE.Vector3();
-  let flinch = 0, dying = -1;
-  const middle = () => root.localToWorld(centre.set(0, height, 0));
+  const { setDown, setStunned } = root.userData;
+  let flinch = 0, out = false, sparks = [];
   root.userData.hit = (point) => {
-    if (!root.parent || root.userData.dead) return;
-    burst(root.parent, point ? point.clone() : middle().clone(), 5, 2.5, 0.06, 0.35);
+    if (!root.parent) return;
+    burst(root.parent, point ? point.clone() : root.localToWorld(centre.set(0, height, 0)).clone(), 5, 2.5, 0.06, 0.35);
     flinch = 1;
   };
-  if (canDie) {
-    root.userData.dead = false;
-    root.userData.gone = false;
-    root.userData.die = () => {
-      if (root.userData.dead) return DEATH_TIME;
-      root.userData.dead = true;
-      dying = 0;
-      root.traverse((o) => { if (o.name === 'visionCone') o.visible = false; });
-      if (root.parent) burst(root.parent, middle().clone(), 14, 4, 0.1, 0.9);
-      return DEATH_TIME;
-    };
-    root.userData.revive = () => {
-      Object.assign(root.userData, { dead: false, gone: false });
-      dying = -1;
-      root.visible = true;
-      root.scale.set(1, 1, 1);
-      root.traverse((o) => { if (o.name === 'visionCone') o.visible = true; });
+  if (!setStunned) {
+    sparks = [block(MAT.ledInfo, 0.1, 0.1, 0.1, 0.25, height + 0.6, 0.1, false), block(MAT.ledInfo, 0.1, 0.1, 0.1, -0.2, height + 0.7, -0.1, false)];
+    sparks.forEach((s) => { s.visible = false; root.add(s); });
+    root.userData.setStunned = (v) => {
+      out = !!v;
+      if (setDown) setDown(out);
+      root.traverse((o) => { if (o.name === 'visionCone') o.visible = !out; });
     };
   }
   animate(root, (dt, t) => {
-    if (dying >= 0) {                                               // squash into the floor in 3 hard steps
-      dying += dt;
-      const k = Math.min(3, Math.floor((dying / DEATH_TIME) * 4));
-      root.scale.set(1 + k * 0.12, [1, 0.6, 0.3, 0.08][k], 1 + k * 0.12);
-      if (dying >= DEATH_TIME) { root.visible = false; root.userData.gone = true; dying = -2; }
-      return;
-    }
-    if (dying === -2) return;
     if (prev) prev(dt, t);
+    sparks.forEach((s, i) => { s.visible = out && Math.floor(t * 8) % 2 === i; });
     flinch = Math.max(0, flinch - dt * 8);
     const s = 1 + (flinch > 0.5 ? 0.07 : 0);                       // a one-step "pop" when hit
-    root.scale.set(s, s, s);
+    root.scale.set(s, out && !setDown ? s * 0.85 : s, s);
   });
   return root;
 }
@@ -2401,7 +2380,7 @@ function gunParts() {
   return GUN;
 }
 
-// createGun(): a small first-person energy pistol. Add it to the CAMERA (camera.add(gun)); it sits low on the right and
+// createGun(): a small first-person cheese gun (blocks if its model is missing). Add it to the CAMERA (camera.add(gun)); it sits low on the right and
 // points where the camera looks (-z, the camera's forward). Every part stays within 0.36 m of the camera, inside the
 // player's 0.4 m body, so it never pokes through a wall.
 //   fire(hitPoint?)   muzzle flash and its light for 0.06 s, a kick back, and a gold tracer line to hitPoint (a world
@@ -2425,9 +2404,21 @@ export function createGun() {
     block(P.sight, 0.01, 0.01, 0.01, 0, 0.035, -0.115, false, false),  // gold front sight
   ];
   parts[2].rotation.x = 0.25;
-  kick.add(...parts);
   const muzzle = new THREE.Object3D();
   muzzle.position.set(0, 0.005, -0.18);
+  if (CHEESE_GUN) {
+    const rig = modelRig(CHEESE_GUN, 0.28);
+    rig.position.set(0, -0.112, -0.06);                              // puts the barrel tip at (0, 0.005, -0.2)
+    rig.rotation.y = Math.PI;                                        // the model's barrel points to +z
+    rig.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = o.receiveShadow = false;
+      o.material.emissive.setScalar(0.12);                           // glows a little, so it shows in the dark
+      o.material.emissiveMap = o.material.map;
+    });
+    muzzle.position.z = -0.205;
+    kick.add(rig);
+  } else kick.add(...parts);
   kick.add(muzzle);
   const flashA = mesh(P.plane, P.flash, 0, 0, 0, false, false);
   const flashB = mesh(P.plane, P.flash, 0, 0, 0, false, false);
