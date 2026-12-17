@@ -28,13 +28,14 @@ export const NR = {
   turret: { view: 12, half: 0.4, swing: 0.7, period: 7, watch: 1, hit: 0.4, cool: 1.5, turn: 2.5 },
   pit: { reach: 1.15, hit: 0.3, time: 0.6 },                            // fall in: more danger, and back to the start
   trap: { hit: 0.5, stun: 1, reach: 0.8 },
-  dog: { speed: 3.5, catch: 1, time: 30, distract: 5, radius: 0.6 },
+  dog: { speed: 3.5, catch: 1, time: 60, distract: 5, radius: 0.6, hp: 30 },
   cone: 0.42,                                                          // how solid a calm vision cone is, to read on cheese
   shake: { time: 0.25, tilt: 0.03 },                                   // seconds, and radians at the start
-  ghost: { time: 4, rest: 10, throw: 9, draws: 14 },                    // Q: Ghost draws them away
+  ghost: { time: 4, rest: 10, bossRest: 8, throw: 9, draws: 14, empCd: 12, empDmg: 4, empStun: 3.5, empRange: 20, surgeCd: 15, surgeDur: 6, surgeCool: 0.25 },
   // The gun (Lead's numbers): 4 shots a second, instant hit, 25 m, walls block shots, each shot adds 3% danger.
-  // It kills nobody: after this many hits an enemy is stunned for 5 s, then it wakes up.
-  gun: { cooldown: 0.25, range: 25, noise: 0.03, stun: 5, hits: { bot: 2, eye: 3, fly: 1, turret: 3, dog: 5 } },
+  // It kills nobody but the last boss: after this many hits an enemy is stunned for 5 s, then it wakes up.
+  // The Watchdog: 5 hits stun it for 3 s, 30 damage defeats it, and shots are quieter during the fight.
+  gun: { cooldown: 0.25, range: 25, noise: 0.03, bossNoise: 0.008, stun: 5, dogHits: 5, dogStun: 3, hits: { bot: 2, eye: 3, fly: 1, turret: 3, dog: 5 } },
   fov: 75, diveTime: 1, fogNear: 9, fogFar: 30,
 };
 const R90 = Math.PI / 2, CELL = 0.5;
@@ -85,7 +86,7 @@ export function createNetrunner() {
     seen: false, stepT: 0, stun: 0, immune: 0, shake: 0, over: false, clarity: 3, timer: 0, gunCd: 0,
     solids: [], sight: [], pad: [], walk: 13, nav: null,
     gears: [], hole: null, bots: [], eyes: [], belts: [], fires: [], bugs: [], power: null, turrets: [], traps: [],
-    file: null, dog: null, bowl: null, trail: [], decoy: null, ghostCd: 0 };
+    file: null, dog: null, bowl: null, trail: [], decoy: null, ghostCd: 0, empCd: 0, surgeCd: 0, surgeT: 0 };
 
   // ---------------------------------------------------------------- geometry helpers
   const box = (x, z, hw, hd) => ({ x1: x - hw, x2: x + hw, z1: z - hd, z2: z + hd });
@@ -292,10 +293,10 @@ export function createNetrunner() {
     if (F.watchdog) {
       const [x, z] = F.watchdog, obj = place(createWatchdog(), x, z, R90);
       obj.userData.setTime(NR.dog.time);
-      const flare = createFlare(0, 1.45, 1.2, 0.9), ring = place(createShockRing(PALETTE.danger), x, z);
+      const [eyeY, eyeZ] = obj.userData.eyes || [1.45, 1.2], flare = createFlare(0, eyeY, eyeZ, 0.9), ring = place(createShockRing(PALETTE.danger), x, z);
       ring.position.y = 0.05;
       obj.add(flare);
-      S.dog = { obj, flare, ring, x, z, a: R90, awake: false, distract: 0, eating: false, dustT: 0 };
+      S.dog = { obj, flare, ring, x, z, a: R90, awake: false, dead: false, hp: NR.dog.hp, maxHp: NR.dog.hp, hits: 0, stun: 0, distract: 0, eating: false, dustT: 0 };
     }
     if (F.bowl) { const [x, z] = F.bowl; S.bowl = { x, z, obj: place(createBowl(), x, z), used: false }; }
 
@@ -497,7 +498,6 @@ export function createNetrunner() {
       S.dog.flare.userData.flash();
       S.dog.ring.userData.sweep(16, 0.9);                            // runs under the wall, so you see it come
       S.timer = NR.dog.time;
-      openHole();
       ev.push({ type: 'alarm' });
     }
   }
@@ -508,9 +508,32 @@ export function createNetrunner() {
     burst('zap', x, 0.2, z, { n: 40, speed: 6, life: 0.8 });
     for (let i = 0; i < 8; i++) burst('dust', x + Math.sin(i * R90 / 2) * 1.5, 0.1, z + Math.cos(i * R90 / 2) * 1.5, { n: 6, speed: 1.8 });   // the lid scrapes
   }
+  function damageDog(dmg, point, ev) {
+    if (!S.dog || !S.dog.awake || S.dog.dead) return false;
+    S.dog.hp = Math.max(0, S.dog.hp - dmg);
+    if (point) S.dog.obj.userData.hit(point);
+    else burst('hit', S.dog.x, 1.4, S.dog.z);
+    if (S.dog.hp <= 0) {
+      S.dog.dead = true;
+      S.dog.stun = 0;
+      S.dog.distract = 0;
+      S.dog.eating = false;
+      S.dog.obj.userData.setStunned(false);
+      S.dog.obj.userData.setDistracted(false);
+      S.dog.obj.userData.die();
+      burst('dust', S.dog.x, 0.5, S.dog.z);
+      burst('zap', S.dog.x, 1.2, S.dog.z, { n: 32, speed: 5, life: 0.7 });
+      S.dog.ring.userData.sweep(18, 0.8);
+      openHole();
+      S.kills++;
+      ev.push({ type: 'dogKill' });
+      return true;
+    }
+    return false;
+  }
   function updateDog(dt, ev) {
     const D = NR.dog, g = S.dog;
-    if (!g || !g.awake) return;
+    if (!g || !g.awake || g.dead) return;
     S.timer -= dt;
     g.obj.userData.setTime(S.timer);
     if (S.timer <= 0) { ev.push({ type: 'lose', why: 'time' }); return; }
@@ -601,7 +624,7 @@ export function createNetrunner() {
     const enemies = [
       ...S.bots.filter((e) => !e.dead).map((e) => ['bot', e]), ...S.eyes.map((e) => ['eye', e]),
       ...S.bugs.map((e) => ['fly', e]), ...S.turrets.map((e) => ['turret', e]),
-      ...(S.dog ? [['dog', S.dog]] : []),
+      ...(S.dog && !S.dog.dead ? [['dog', S.dog]] : []),
     ];
     let best = null, bestT = stop;
     for (const [kind, e] of enemies) {
@@ -612,10 +635,22 @@ export function createNetrunner() {
     }
     endAt.copy(o).addScaledVector(d, best ? bestT : stop);
     gun.userData.fire(endAt);
-    S.danger = Math.min(1, S.danger + G2.noise);                     // gunfire is loud
+    const shotNoise = S.surgeT > 0 ? 0 : (S.dog && S.dog.awake && !S.dog.dead) ? G2.bossNoise : G2.noise;
+    S.danger = Math.min(1, S.danger + shotNoise);                     // gunfire is loud
     ev.push({ type: 'shoot' });
     if (!best) return;
     const [kind, e, point] = best;
+    if (kind === 'dog') {
+      if (!e.awake) { e.obj.userData.hit(point); ev.push({ type: 'hitEnemy' }); return; }
+      const dmg = S.surgeT > 0 ? 2 : 1;
+      if (damageDog(dmg, point, ev)) return;
+      if (e.stun <= 0) {
+        e.hits = (e.hits || 0) + 1;
+        if (e.hits >= G2.dogHits) { e.hits = 0; e.stun = G2.dogStun; e.obj.userData.setStunned(true); ev.push({ type: 'dogStun' }); }
+        else ev.push({ type: 'hitEnemy' });
+      } else ev.push({ type: 'hitEnemy' });
+      return;
+    }
     const body = e.obj.userData;
     body.hit(point);
     if (e.stun > 0) return;                                          // already out: more shots do not make it longer
@@ -630,7 +665,7 @@ export function createNetrunner() {
   }
 
   const near = (o, r = NR.useReach) => o && dist(S.x, S.z, o.x, o.z) < r;
-  const nextGoal = () => S.gears.find((g) => !g.got && !(g.cage && g.cageBox)) || (S.file && !S.file.taken ? S.file : S.hole);
+  const nextGoal = () => S.gears.find((g) => !g.got && !(g.cage && g.cageBox)) || (S.file && !S.file.taken ? S.file : (S.dog && !S.dog.dead ? S.dog : S.hole));
   const gearsLeft = () => S.gears.filter((g) => !g.got).length;
 
   // ---------------------------------------------------------------- public
@@ -647,7 +682,7 @@ export function createNetrunner() {
     start(num, clarity, drop = false) {
       S.clarity = clarity;
       build(num);
-      Object.assign(S, { active: true, danger: 0, t: 0, dive: NR.diveTime, fall: 0, seen: false, stepT: 0, stun: 0, immune: 0, shake: 0, over: false, timer: 0, decoy: null, ghostCd: 0, gunCd: 0 });
+      Object.assign(S, { active: true, danger: 0, t: 0, dive: NR.diveTime, fall: 0, seen: false, stepT: 0, stun: 0, immune: 0, shake: 0, over: false, timer: 0, decoy: null, ghostCd: 0, empCd: 0, surgeCd: 0, surgeT: 0, gunCd: 0 });
       camera.position.set(S.x, drop ? 4 : NR.eyeHeight, S.z);
       if (drop) streaks.userData.rush(NR.diveTime);
     },
@@ -683,7 +718,7 @@ export function createNetrunner() {
         arcs.userData.strike(S.bugs.filter((bug) => bug.stun > 0).map((bug) => [from, new THREE.Vector3(bug.x, 0.6, bug.z)]));
         return { type: 'zap' };
       }
-      if (S.bowl && !S.bowl.used && S.dog.awake && near(S.bowl)) {
+      if (S.bowl && !S.bowl.used && S.dog && S.dog.awake && !S.dog.dead && near(S.bowl)) {
         S.bowl.used = true; S.bowl.obj.userData.setUsed(true);
         S.dog.distract = NR.dog.distract; S.dog.next = null;
         return { type: 'bowl' };
@@ -694,6 +729,14 @@ export function createNetrunner() {
     setGod(on) { S.god = on; },
     skip() {
       const goal = nextGoal();
+      if (goal === S.dog && S.dog.awake && !S.dog.dead) {
+        S.dog.hp = 0; S.dog.dead = true; S.dog.stun = 0; S.dog.distract = 0; S.dog.eating = false;
+        S.dog.obj.userData.setStunned(false); S.dog.obj.userData.setDistracted(false);
+        S.dog.obj.userData.die();
+        openHole();
+        return;
+      }
+      if (goal === S.dog && !S.dog.awake) { S.x = S.file.x; S.z = S.file.z; return; }
       if (goal === S.hole && S.hole.ready && !S.hole.open) openHole();
       S.x = goal.x; S.z = goal.z;
     },
@@ -710,14 +753,62 @@ export function createNetrunner() {
       }
       return S.decoy;
     },
-    get ghostRest() { return S.decoy ? 1 : S.ghostCd / NR.ghost.rest; },
+    ghostEmp() {
+      if (S.over || !S.dog || !S.dog.awake || S.dog.dead) return { ok: false, reason: 'none' };
+      if (S.empCd > 0) return { ok: false, reason: 'cd' };
+      if (dist(S.x, S.z, S.dog.x, S.dog.z) > NR.ghost.empRange) return { ok: false, reason: 'range' };
+      S.empCd = NR.ghost.empCd;
+      arcs.userData.strike([[new THREE.Vector3(S.x, 1.4, S.z), new THREE.Vector3(S.dog.x, 1.5, S.dog.z)]]);
+      burst('zap', S.dog.x, 1.5, S.dog.z, { n: 28, speed: 4.5, life: 0.6 });
+      S.dog.ring.userData.sweep(10, 0.5);
+      const ev = [];
+      const killed = damageDog(NR.ghost.empDmg, null, ev);
+      if (!killed) {
+        S.dog.stun = Math.max(S.dog.stun || 0, NR.ghost.empStun);
+        S.dog.obj.userData.setStunned(true);
+        S.dog.next = null;
+      }
+      return { ok: true, killed, at: { x: S.dog.x, z: S.dog.z } };
+    },
+    ghostSurge() {
+      if (S.over || !S.dog || !S.dog.awake || S.dog.dead) return { ok: false, reason: 'none' };
+      if (S.surgeT > 0) return { ok: false, reason: 'active' };
+      if (S.surgeCd > 0) return { ok: false, reason: 'cd' };
+      S.surgeT = NR.ghost.surgeDur;
+      S.surgeCd = NR.ghost.surgeCd;
+      S.danger = Math.max(0, S.danger - NR.ghost.surgeCool);
+      burst('gear', S.x, 1.2, S.z, { n: 20, speed: 2.5, life: 0.5 });
+      return { ok: true, dur: NR.ghost.surgeDur };
+    },
+    bossInfo() {
+      if (!S.dog || !S.dog.awake || S.dog.dead) return null;
+      return {
+        hp: S.dog.hp,
+        maxHp: S.dog.maxHp,
+        timer: Math.max(0, S.timer),
+        maxTimer: NR.dog.time,
+        stun: Math.max(0, S.dog.stun || 0),
+        eating: !!S.dog.eating,
+        surge: Math.max(0, S.surgeT),
+        skills: {
+          decoy: { cd: S.decoy ? NR.ghost.bossRest : S.ghostCd, maxCd: NR.ghost.bossRest, active: !!S.decoy },
+          emp: { cd: S.empCd, maxCd: NR.ghost.empCd, active: false, inRange: dist(S.x, S.z, S.dog.x, S.dog.z) <= NR.ghost.empRange },
+          surge: { cd: S.surgeCd, maxCd: NR.ghost.surgeCd, active: S.surgeT > 0 },
+        },
+      };
+    },
+    get ghostRest() {
+      const rest = (S.dog && S.dog.awake && !S.dog.dead) ? NR.ghost.bossRest : NR.ghost.rest;
+      return S.decoy ? 1 : S.ghostCd / rest;
+    },
     leftNode() {},
     nodeHacked() { openHole(); },
     victim,
 
     // What the HUD shows.
     task() {                                                        // what to do now, for the quest list
-      if (S.file) return S.file.taken ? 'run to the hole' : 'take the file';
+      if (S.file && !S.file.taken) return 'take the file';
+      if (S.dog && !S.dog.dead) return 'defeat the Watchdog';
       if (S.hole.open) return 'drop through the hole';
       const left = gearsLeft();
       if (left) return left === 1 ? 'find the gear' : `find ${left} gears`;
@@ -725,12 +816,16 @@ export function createNetrunner() {
     },
     summary() {
       const F = S.F;
-      if (S.file) return `Floor 1: ${F.name} · ${S.file.taken ? `${Math.max(0, Math.ceil(S.timer))} s left` : 'take the file'}`;
+      if (S.file) {
+        if (!S.file.taken) return `Floor 1: ${F.name} · take the file`;
+        if (S.dog && !S.dog.dead) return `Floor 1: ${F.name} · Watchdog ${S.dog.hp}/${S.dog.maxHp} · ${Math.max(0, Math.ceil(S.timer))} s`;
+        return `Floor 1: ${F.name} · hole open`;
+      }
       return `Floor ${S.num}: ${F.name} · Gears ${S.gears.length - gearsLeft()} / ${S.gears.length}`;
     },
     status() {
       if (S.seen) return ['Seen!', 'seen'];
-      if ((S.dog && S.dog.awake && S.dog.distract <= 0 && !(S.dog.stun > 0)) || S.bots.some((b) => !b.dead && b.mood === 'chase')) return ['CHASED', 'hunt'];
+      if ((S.dog && S.dog.awake && !S.dog.dead && S.dog.distract <= 0 && !(S.dog.stun > 0)) || S.bots.some((b) => !b.dead && b.mood === 'chase')) return ['CHASED', 'hunt'];
       if (S.bots.some((b) => !b.dead && b.mood === 'search')) return ['Searching', 'search'];
       return ['Hidden', ''];
     },
@@ -740,6 +835,7 @@ export function createNetrunner() {
       const h = S.hole;
       if (near(h, 2.4)) {
         if (h.open) return 'Step into the hole to drop through';
+        if (S.dog && !S.dog.dead) return 'The hole is sealed until the Watchdog is down.';
         if (h.ready) return `${tap} E to crack the hole's lock`;
         const left = gearsLeft();
         return `The hole is locked. Find ${left} more gear${left === 1 ? '' : 's'}.`;
@@ -747,7 +843,7 @@ export function createNetrunner() {
       if (nearPit(2.6)) return 'A pit. Fall in and you are back at the start, with more danger.';
       if (nearButton()) return 'The Publish button. It is still locked.';
       if (S.power && near(S.power)) return S.power.cd > 0 ? `The power box is recharging: ${Math.ceil(S.power.cd)} s` : `${tap} E to zap the flies`;
-      if (S.bowl && !S.bowl.used && near(S.bowl)) return S.dog.awake ? `${tap} E to put out the bowl` : 'A dog bowl. Save it for when the Watchdog wakes.';
+      if (S.bowl && !S.bowl.used && S.dog && !S.dog.dead && near(S.bowl)) return S.dog.awake ? `${tap} E to put out the bowl` : 'A bowl of food. Save it for when the Watchdog wakes.';
       if (S.file && !S.file.taken && near(S.file, 2.4)) return 'Walk onto the file to take it';
       const caged = S.gears.find((g) => g.cage && g.cageBox);
       if (caged && near(caged, 2.4)) return `Gear ${caged.n} is caged. Get the other gears first.`;
@@ -763,7 +859,13 @@ export function createNetrunner() {
       S.t += dt;
       S.stun = Math.max(0, S.stun - dt);
       S.immune = Math.max(0, S.immune - dt);
-      if (S.decoy && (S.decoy.t -= dt) <= 0) { S.decoy = null; S.ghostCd = NR.ghost.rest; } else S.ghostCd = Math.max(0, S.ghostCd - dt);
+      S.empCd = Math.max(0, S.empCd - dt);
+      S.surgeCd = Math.max(0, S.surgeCd - dt);
+      S.surgeT = Math.max(0, S.surgeT - dt);
+      if (S.decoy && (S.decoy.t -= dt) <= 0) {
+        S.decoy = null;
+        S.ghostCd = (S.dog && S.dog.awake && !S.dog.dead) ? NR.ghost.bossRest : NR.ghost.rest;
+      } else S.ghostCd = Math.max(0, S.ghostCd - dt);
       if (!S.over) {
         const frozen = input.frozen || S.stun > 0 || S.fall > 0, run = !!input.run, moving = !frozen && (input.fwd || input.side);
         if (!frozen) {

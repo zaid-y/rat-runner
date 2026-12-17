@@ -355,7 +355,9 @@ function start() {
         else if (e.code === 'Escape' || e.code === 'KeyE') leaveHack();
       } else if (G.inNet) {
         if (e.code === 'KeyE') netInteract();
-        else if (e.code === 'KeyQ') netTrick();
+        else if (e.code === 'KeyQ' || e.code === 'Digit1') netTrick();
+        else if (e.code === 'Digit2') netEmp();
+        else if (e.code === 'Digit3') netSurge();
       } else if (e.code === 'KeyE') interact();
       else if (e.code === 'KeyQ') trick();
     }
@@ -478,8 +480,9 @@ function start() {
       // You and Ghost: the last lock you opened (its door's `after`), whether you lost it upstairs and plugged it in again,
       // and how many locks and tricks you did together. Kept when you try again.
       team: team || { lock: -2, lost: false, wired: false, doors: 0, tricks: 0 }, sync: null, job: null, rest: 0,
-      stamina: 1, tired: false, breathT: 0,
+      stamina: 1, tired: false, breathT: 0, empFlyT: 0,
     });
+    hideBossHud();
     applyClarity();
     const s = keepPlace || LEVEL.stageStarts[keepFiles];
     Object.assign(P, { x: s.x, z: s.z, vx: 0, vz: 0, face: s.face, noisy: false });
@@ -900,6 +903,41 @@ function start() {
     netFriend.go(at.x, 1.4, at.z);
     remark(SAYS.decoy);
   }
+  function handleBossKill() {
+    sfx.stun();
+    screenFx('pulse');
+    sayNow('GHOST', SAYS.bossKill || 'Watchdog is down! The hole is open — go!');
+  }
+  function netEmp() {
+    if (!nr.ghostEmp) return;
+    const res = nr.ghostEmp();
+    if (!res.ok) {
+      if (res.reason === 'range') sayNow('GHOST', SAYS.bossRange || 'Too far for EMP! Get closer.');
+      else if (res.reason === 'cd') sayNow('GHOST', SAYS.busy);
+      return;
+    }
+    G.team.tricks++;
+    sfx.stun();
+    screenFx('pulse');
+    G.empFlyT = 0.7;
+    netFriend.go(res.at.x, 1.5, res.at.z);
+    if (res.killed) handleBossKill();
+    else remark(SAYS.bossEmp || ['Shocking it! Hit it while it is down!']);
+  }
+  function netSurge() {
+    if (!nr.ghostSurge) return;
+    const res = nr.ghostSurge();
+    if (!res.ok) {
+      if (res.reason === 'cd') sayNow('GHOST', SAYS.busy);
+      return;
+    }
+    G.team.tricks++;
+    sfx.bell();
+    screenFx('pulse');
+    G.stamina = Math.min(1, G.stamina + 0.6);
+    if (G.stamina >= S.runAgain) G.tired = false;
+    remark(SAYS.bossSurge || ['Overclocked! Double damage and no gunfire heat!']);
+  }
   function updateTeam(dt) {
     G.rest = Math.max(0, G.rest - dt);
     const j = G.job;
@@ -932,6 +970,19 @@ function start() {
     if (G.mode !== 'play' || G.hack) return;
     if (G.inNet) netTrick(); else trick();
   });
+  const bindSkill = (id, fn) => $(id).addEventListener('pointerdown', (e) => {
+    e.preventDefault(); unlockAudio();
+    if (G.mode !== 'play' || !G.inNet || G.hack) return;
+    fn();
+  });
+  bindSkill('btnSkillDecoy', netTrick);
+  bindSkill('btnSkillEmp', netEmp);
+  bindSkill('btnSkillSurge', netSurge);
+  function hideBossHud() {
+    $('bossHud').hidden = true;
+    $('bossSkills').hidden = true;
+    document.body.classList.remove('boss');
+  }
   function enterNet(t) {
     G.inNet = true;
     G.netTerm = t;
@@ -957,10 +1008,12 @@ function start() {
   function exitNet(won, why) {
     const t = G.netTerm;
     closeHackPanel();
+    hideBossHud();
     nr.stop();
     G.inNet = false;
     G.netTerm = null;
     G.lostT = 0;
+    G.empFlyT = 0;
     fxEl.className = '';
     document.body.classList.remove('net');
     unlockPointer();
@@ -977,7 +1030,7 @@ function start() {
     if (!r) return;
     if (r.type === 'takedown') { sfx.takedown(); return; }
     if (r.type === 'zap') { sfx.jackIn(); return; }
-    if (r.type === 'bowl') { sfx.door(); sayNow('GHOST', 'Good dog. That buys you 5 seconds. Run!'); return; }
+    if (r.type === 'bowl') { sfx.door(); sayNow('GHOST', 'It is eating. That buys you 5 seconds. Run!'); return; }
     const node = r.node;
     // Floors 6 and 5: the 3x3 grid. Floors 4 and 3: the 4x4 grid. Floor 2: the harder 4x4.
     if (!node.puzzle) node.puzzle = createPuzzle(nr.puzzleLevel);
@@ -1370,6 +1423,7 @@ function start() {
   aimEl.textContent = 'Q';
   marksEl.appendChild(aimEl);
   function updateHud() {
+    hideBossHud();
     $('meterLabel').textContent = 'DETECTION';
     $('meterFill').style.width = `${(G.alert * 100).toFixed(1)}%`;
     $('meterFill').classList.toggle('high', G.alert > 0.6);
@@ -1491,12 +1545,15 @@ function start() {
     run = staminaRun(dt, run && !!(fwd || side));
     P.noisy = run;
     const fire = !G.hack && (G.fireHeld || keys.has('KeyF') || touchFire);
+    G.empFlyT = Math.max(0, (G.empFlyT || 0) - dt);
     const events = nr.update(dt, { fwd, side, turn, run, fire, frozen: !!G.hack });
     for (const e of events) {
       if (e.type === 'step') sfx.step();
       else if (e.type === 'shoot') sfx.shoot();
       else if (e.type === 'hitEnemy') sfx.hitEnemy();
       else if (e.type === 'stun') { sfx.stun(); if (e.kind === 'dog') sayNow('GHOST', 'It is stunned for 5 seconds. Go!'); }
+      else if (e.type === 'dogStun') { sfx.stun(); sayNow('GHOST', 'It is dazed for 3 seconds. Go!'); }
+      else if (e.type === 'dogKill') handleBossKill();
       else if (e.type === 'hear') sfx.hear();
       else if (e.type === 'chase') sfx.alarm();
       else if (e.type === 'gear') sfx.hacked();
@@ -1506,7 +1563,7 @@ function start() {
       else if (e.type === 'fall') { sfx.caught(); sayNow('GHOST', 'You fell into a pit. Back to the start, and they noticed: more danger.'); }
       else if (e.type === 'hit' || e.type === 'shot') { sfx.wrong(); screenFx(`hurt ${e.from}`); }
       else if (e.type === 'trap') { sfx.wrong(); sfx.glitch(); screenFx('glitch'); }
-      else if (e.type === 'alarm') { sfx.alarm(); screenFx('pulse'); sayNow('GHOST', 'You have the file, and the Watchdog is awake. 30 seconds. Run for the hole!'); }
+      else if (e.type === 'alarm') { sfx.alarm(); screenFx('pulse'); sayNow('GHOST', SAYS.bossWake || 'Watchdog is awake! 60 seconds. Bring it down to open the hole!'); }
       else if (e.type === 'win') { if (G.depth < FILES.length - 1) nextFloor(); else exitNet(true); return; }
       else if (e.type === 'lose') {
         closeHackPanel();
@@ -1537,9 +1594,48 @@ function start() {
     for (const q of guards) q.mark.textContent = '';
     aimEl.hidden = $('count').hidden = true;
     showStamina();
+    const boss = nr.bossInfo ? nr.bossInfo() : null;
+    const showBoss = !!boss && !G.hack;
+    $('bossHud').hidden = !showBoss;
+    $('bossSkills').hidden = !showBoss;
+    document.body.classList.toggle('boss', showBoss);
+    if (showBoss) {
+      const secs = Math.max(0, Math.ceil(boss.timer));
+      const timerEl = $('bossTimer');
+      timerEl.textContent = `${secs}s`;
+      timerEl.classList.toggle('urgent', boss.timer <= 15);
+      $('bossHpText').textContent = `${Math.max(0, Math.ceil(boss.hp))} / ${boss.maxHp}`;
+      const hpPct = boss.maxHp > 0 ? Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100)) : 0;
+      $('bossHpFill').style.width = `${hpPct.toFixed(1)}%`;
+      const [bTxt, bCls] = boss.stun > 0 ? ['STUNNED', 'stun']
+        : boss.eating ? ['EATING', 'eat']
+        : boss.surge > 0 ? ['2x SURGE', 'surge']
+        : ['CHASING', ''];
+      const stEl = $('bossState');
+      if (stEl.textContent !== bTxt) { stEl.textContent = bTxt; stEl.className = bCls; }
+      const updateSkill = (btnId, cdId, barId, sk, isEmp = false, activeSecs = 0) => {
+        const btn = $(btnId), cdEl = $(cdId), barEl = $(barId);
+        const active = !!sk.active;
+        const cd = Math.max(0, sk.cd || 0);
+        const maxCd = sk.maxCd || 1;
+        const cooling = !active && cd > 0;
+        const oob = isEmp && !active && !cooling && sk.inRange === false;
+        btn.classList.toggle('active', active);
+        btn.classList.toggle('cooling', cooling);
+        btn.classList.toggle('oob', oob);
+        cdEl.textContent = active ? (activeSecs > 0 ? `${Math.ceil(activeSecs)}s` : 'ACTIVE')
+          : cooling ? `${Math.ceil(cd)}s`
+          : oob ? 'FAR' : 'READY';
+        const fill = active || !cooling ? 100 : Math.round(Math.max(0, Math.min(1, 1 - cd / maxCd)) * 100);
+        barEl.style.width = `${fill}%`;
+      };
+      updateSkill('btnSkillDecoy', 'cdSkillDecoy', 'barSkillDecoy', boss.skills.decoy);
+      updateSkill('btnSkillEmp', 'cdSkillEmp', 'barSkillEmp', boss.skills.emp, true);
+      updateSkill('btnSkillSurge', 'cdSkillSurge', 'barSkillSurge', boss.skills.surge, false, boss.surge);
+    }
     const rest = nr.ghostRest, out = !!nr.state.decoy;
-    if (!out) netFriend.back();
-    showGhost(G.hack || out ? '' : rest > 0 ? 'Resting' : `${isTouch() ? 'Tap me' : 'Q'}: Draw them away`, rest, true);
+    if (!out && !(G.empFlyT > 0)) netFriend.back();
+    showGhost(G.hack || out || showBoss ? '' : rest > 0 ? 'Resting' : `${isTouch() ? 'Tap me' : 'Q'}: Draw them away`, rest, true);
   }
 
   const cutscene = createCutscene({

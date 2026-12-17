@@ -53,6 +53,11 @@ export const SAYS = {
   tired: 'Breathe. I can wait. I have never been out of breath.',
   again: 'I kept your place. Again. Together.',
   seen: 'They can see you! Get behind a wall before the bar fills.',
+  bossWake: 'The hole is sealed! Bring the Watchdog down first. Use my skills!',
+  bossEmp: ['EMP hit! Shoot it while it is stunned!', 'Zapped! Pour fire into it now!'],
+  bossSurge: ['Surge active! Double damage, zero noise!', 'Overcharged! Fire away!'],
+  bossKill: 'The Watchdog is down! The hole is open. Go!',
+  bossRange: 'Get closer to the Watchdog for EMP!',
 };
 
 // The face and the bubble at the bottom left. One message at a time, typed out with the voice, then it goes away.

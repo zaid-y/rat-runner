@@ -71,7 +71,7 @@
 //                              bars lift away. userData.innerRadius = 0.75.
 //   createScreen(w = 2)        folding screen w wide, 2 high. userData.size = { w, h, d } for cover and collisions.
 //   createMouseTrap(n)         1 x 0.1 x 0.6 trap with a fake gear n above it (userData.gear). snap(), reset().
-//   createWatchdog()           boss, 1 x 1.9 x 1.9. setTime(seconds): the chest timer, red below 10.
+//   createWatchdog()           boss: a police gorilla, 2.1 x 2.4 x 0.8. setTime(seconds): the chest timer, red below 10.
 //                              setDistracted(bool): head down at the bowl, eyes dim. Has its own red light.
 //   createBowl()               0.64 across. setUsed(bool): empty, and the gold hint ring goes away.
 //
@@ -1471,8 +1471,8 @@ const loadModel = async (file) => {
     return null;
   }
 };
-const [HAMSTER, CAT, LIZARD, GUNNER, FLY, IDS_MAN, HEAD, CHEESE_GUN] = await Promise.all(
-  ['hamster', 'guard-cat', 'captcha-lizard', 'gunner', 'fly', 'ids-man', 'head', 'cheese-gun'].map(loadModel));
+const [HAMSTER, CAT, LIZARD, GUNNER, FLY, IDS_MAN, HEAD, CHEESE_GUN, GORILLA] = await Promise.all(
+  ['hamster', 'guard-cat', 'captcha-lizard', 'gunner', 'fly', 'ids-man', 'head', 'cheese-gun', 'gorilla'].map(loadModel));
 
 // A model in a group scaled to size. Add eyes and lights to it in the model's own units.
 function modelRig(model, size) {
@@ -1678,7 +1678,75 @@ export function createMouseTrap(n = 1) {
   return root;
 }
 
+// A small clock on a dark plate, w wide. It faces +z.
+function createCountdown(w) {
+  const canvas = drawCanvas(16, 8, () => {}), map = pixelTexture(canvas), plate = new THREE.Group();
+  plate.add(block(MAT.stoneFar, w, w * 0.54, w * 0.07, 0, 0, 0));
+  plate.add(mesh(new THREE.PlaneGeometry(w * 0.9, w * 0.45), glow(0xffffff, { map }), 0, 0, w * 0.04, false));
+  let shown = null;
+  const setTime = (seconds) => {
+    const s = Math.max(0, Math.ceil(seconds));
+    const text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (text === shown) return;                                     // only redraw when the number changes
+    shown = text;
+    const g = canvas.getContext('2d');
+    g.fillStyle = H_BG; g.fillRect(0, 0, 16, 8);
+    drawText(g, text, Math.floor((16 - textWidth(text)) / 2), 1, s <= 10 ? H_DANGER : H_LANTERN);
+    map.needsUpdate = true;
+  };
+  return { plate, setTime };
+}
+
+// The last boss: a gorilla in a police uniform, 2.4 tall. While it waits it beats its chest now and then.
 export function createWatchdog() {
+  if (!GORILLA) return blockWatchdog();
+  const root = new THREE.Group();
+  root.name = 'watchdog';
+  const rig = new THREE.Group(), size = 2.4, body = modelRig(GORILLA, size);
+  rig.add(body);
+  root.add(rig);
+  const { plate, setTime } = createCountdown(0.17);                  // the 60 seconds, on its chest
+  plate.position.set(0, 0.64, 0.135);
+  hold(body, 'Spine2', plate);
+  root.userData.setTime = setTime;
+  root.userData.eyes = [2.14, 0.5];                                  // height, and how far in front
+  setTime(60);
+  const light = lamp(PALETTE.danger, 3, 6);
+  light.position.set(0, 1.6, 1.3);
+  rig.add(light);
+  const sparks = [block(MAT.ledInfo, 0.1, 0.1, 0.1, 0.3, 2.5, 0.1, false), block(MAT.ledInfo, 0.1, 0.1, 0.1, -0.25, 2.6, -0.1, false)];
+  sparks.forEach((s) => { s.visible = false; rig.add(s); });
+  let distracted = false, stunned = false, bent = 0, beat = 0, still = 0;
+  const before = new THREE.Vector3();
+  root.userData.setDistracted = (v) => { distracted = !!v; };       // bends down to the bowl
+  root.userData.setStunned = (v) => { stunned = !!v; };             // shot 5 times: it hangs its head. It cannot die
+  const legs = twoLegs(body, 0.6, 0.7), spine = joint(body, 'spine'), head = joint(body, 'head');
+  const walk = walker(root, rig, 0.1, 0.05, legs);
+  const fists = [['armL', 'foreL', 1], ['armR', 'foreR', -1]].map(([arm, fore, side]) => ({ up: joint(body, arm), bend: joint(body, fore, 'y'), side }));
+  animate(root, (dt, t) => {
+    walk(dt);
+    still = before.distanceTo(root.position) > 0.001 || distracted || stunned ? 0 : still + dt;
+    before.copy(root.position);
+    beat = ease(beat, still > 1 && t % 6 < 1.6 ? 1 : 0, dt, 10);     // standing: 1.6 seconds of chest beating, every 6
+    if (beat > 0.02) {
+      fists.forEach(({ up, side, bend }) => {
+        const hit = Math.max(0, Math.sin(t * 16 + (side > 0 ? 0 : Math.PI)));
+        up(-beat * (1.2 + hit * 0.1));
+        bend(-side * beat * (1.6 + hit * 0.5));
+      });
+    } else fists.forEach(({ bend }) => bend(0));
+    bent = ease(bent, distracted ? 1 : stunned ? 0.45 : 0, dt, 6);
+    spine(0.12 + bent * 0.7);
+    head(bent * 0.5 + (distracted ? Math.sin(t * 10) * 0.12 : 0));
+    const blink = Math.floor(t * 8) % 2 === 0;
+    sparks[0].visible = stunned && blink;
+    sparks[1].visible = stunned && !blink;
+  });
+  return shootable(root, 1.5, true);
+}
+
+// The old block shape, only used if the gorilla model does not load.
+function blockWatchdog() {
   const root = new THREE.Group();
   root.name = 'watchdog';
   const rig = new THREE.Group();
@@ -1708,27 +1776,16 @@ export function createWatchdog() {
     head.add(ear);
   }
   rig.add(head);
-  // The countdown on its chest.
-  const timerCanvas = drawCanvas(16, 8, () => {});
-  const timerTex = pixelTexture(timerCanvas);
-  rig.add(block(MAT.stoneFar, 0.56, 0.3, 0.04, 0, 0.82, 0.66));
-  rig.add(mesh(new THREE.PlaneGeometry(0.5, 0.25), glow(0xffffff, { map: timerTex }), 0, 0.82, 0.682, false));
+  const { plate, setTime } = createCountdown(0.56);
+  plate.position.set(0, 0.82, 0.66);
+  rig.add(plate);
   const light = lamp(PALETTE.danger, 3, 6);
   light.position.set(0, 1.6, 1.3);
   rig.add(light);
   root.add(rig);
 
-  let shown = null, distracted = false;
-  root.userData.setTime = (seconds) => {
-    const s = Math.max(0, Math.ceil(seconds));
-    const text = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    if (text === shown) return;                                     // only redraw when the number changes
-    shown = text;
-    const g = timerCanvas.getContext('2d');
-    g.fillStyle = H_BG; g.fillRect(0, 0, 16, 8);
-    drawText(g, text, Math.floor((16 - textWidth(text)) / 2), 1, s <= 10 ? H_DANGER : H_LANTERN);
-    timerTex.needsUpdate = true;
-  };
+  let distracted = false;
+  root.userData.setTime = setTime;
   root.userData.setDistracted = (v) => {                            // head down at the bowl, eyes dim
     distracted = !!v;
     for (const e of eyes) e.material = distracted || stunned ? MAT.stoneMid : MAT.lantern;
@@ -1741,7 +1798,7 @@ export function createWatchdog() {
     stunned = !!v;
     root.userData.setDistracted(distracted);
   };
-  root.userData.setTime(30);
+  root.userData.setTime(60);
   const walk = walker(root, rig, 0.08, 0.03);
   animate(root, (dt, t) => {
     walk(dt);
@@ -1751,7 +1808,7 @@ export function createWatchdog() {
     sparks[0].visible = stunned && blink;
     sparks[1].visible = stunned && !blink;
   });
-  return shootable(root, 1.3);
+  return shootable(root, 1.5, true);
 }
 
 export function createBowl() {
@@ -2326,11 +2383,13 @@ function burst(parent, at, count, speed, size, life = 0.7) {
   });
 }
 
+const DEATH_TIME = 0.45;                                          // seconds the last boss takes to squash down
 // Adds hit() and, if it has none of its own, setStunned() to an enemy. height: where the sparks come from, in metres.
 //   hit(point?)        sparks where the shot landed (a world point; default the middle of the body) and a small flinch.
 //   setStunned(bool)   falls over if it can (setDown), else slumps; blue sparks over it, and its vision cone (a child
 //                      named 'visionCone') is hidden.
-function shootable(root, height) {
+//   die()              only with canDie (the last boss): squashes into the floor in 3 steps, then is gone.
+function shootable(root, height, canDie = false) {
   const prev = root.userData._tick;
   const centre = new THREE.Vector3();
   const { setDown, setStunned } = root.userData;
@@ -2349,7 +2408,26 @@ function shootable(root, height) {
       root.traverse((o) => { if (o.name === 'visionCone') o.visible = !out; });
     };
   }
+  let dying = -1;
+  if (canDie) {
+    root.userData.dead = false;
+    root.userData.die = () => {
+      if (root.userData.dead) return DEATH_TIME;
+      root.userData.dead = true;
+      dying = 0;
+      if (root.parent) burst(root.parent, root.localToWorld(centre.set(0, height, 0)).clone(), 14, 4, 0.1, 0.9);
+      return DEATH_TIME;
+    };
+  }
   animate(root, (dt, t) => {
+    if (dying >= 0) {                                               // squash into the floor in 3 hard steps
+      dying += dt;
+      const k = Math.min(3, Math.floor((dying / DEATH_TIME) * 4));
+      root.scale.set(1 + k * 0.12, [1, 0.6, 0.3, 0.08][k], 1 + k * 0.12);
+      if (dying >= DEATH_TIME) { root.visible = false; dying = -2; }
+      return;
+    }
+    if (dying === -2) return;
     if (prev) prev(dt, t);
     sparks.forEach((s, i) => { s.visible = out && Math.floor(t * 8) % 2 === i; });
     flinch = Math.max(0, flinch - dt * 8);

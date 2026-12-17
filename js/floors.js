@@ -84,7 +84,7 @@ export const FLOORS = {
   },
   1: {
     name: 'Firmware', place: 'room 306', puzzle: null, radius: 14, start: [0, 12],
-    hint: 'Take the file behind the 306 wall. That wakes the Watchdog and starts a 30-second clock. The bowl (E) distracts it once. Then run for the hole.',
+    hint: 'Take the file behind the 306 wall. That wakes the Watchdog and starts a 60-second clock. Fight it with your blaster and Ghost\'s combat skills (Q/1 Decoy, 2 EMP, 3 Surge), or distract it once with the bowl (E). The hole opens only after the Watchdog falls.',
     blocks: [[4, -4.5, 7, 0.6, 2.4, 'brick'], [1, -8.5, 0.6, 8, 2.4, 'brick']],
     pits: [[-8.5, -8], [8, 6]],
     cheese: [4, 11.2],

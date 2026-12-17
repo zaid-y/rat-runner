@@ -54,6 +54,15 @@
       <div class="bar"><div id="meterFill"></div></div>
     </div>
     <div id="files">Files 0 / 3</div>
+    <div id="bossHud" hidden>
+      <div class="bossRow">
+        <span class="bossLabel">WATCHDOG</span>
+        <span id="bossState">CHASING</span>
+        <span id="bossHpText">30 / 30</span>
+        <b id="bossTimer">60s</b>
+      </div>
+      <div id="bossHpBar"><div id="bossHpFill"></div></div>
+    </div>
     <button id="btnPause" type="button">Pause</button>
     <div id="god" hidden>
       <button id="btnGod" type="button">God mode: on (G)</button>
@@ -65,6 +74,23 @@
       <div id="ghostSide">
         <div id="ghostSay" hidden><b id="ghostName"></b><span id="ghostSaid"></span><span id="ghostRest"></span></div>
         <div id="ghostQ" hidden></div>
+        <div id="bossSkills" hidden>
+          <button id="btnSkillDecoy" class="bossSkill" type="button" tabindex="-1">
+            <span class="skillKey">[Q/1] DECOY</span>
+            <span class="skillCd" id="cdSkillDecoy">READY</span>
+            <i class="skillBar"><u id="barSkillDecoy"></u></i>
+          </button>
+          <button id="btnSkillEmp" class="bossSkill" type="button" tabindex="-1">
+            <span class="skillKey">[2] EMP</span>
+            <span class="skillCd" id="cdSkillEmp">READY</span>
+            <i class="skillBar"><u id="barSkillEmp"></u></i>
+          </button>
+          <button id="btnSkillSurge" class="bossSkill" type="button" tabindex="-1">
+            <span class="skillKey">[3] SURGE</span>
+            <span class="skillCd" id="cdSkillSurge">READY</span>
+            <i class="skillBar"><u id="barSkillSurge"></u></i>
+          </button>
+        </div>
       </div>
     </div>
     <div id="count" hidden></div>
@@ -159,7 +185,7 @@
         <div><b>Q</b> Ghost draws them away, or holds one square of a lock</div>
         <div><b>X</b> let Ghost do a whole lock: costs 1 of 3 clarity</div>
         <div><b>Esc</b> pause or leave a puzzle</div>
-        <div><b>Click / F</b> shoot (hold for 4 shots a second). Enough hits stun an enemy for 5 seconds. Each shot adds 3% danger.</div>
+        <div><b>Click / F</b> shoot (hold for 4 shots a second). Enough hits stun an enemy for 5 seconds. Each shot adds 3% danger. Defeat the Watchdog before the timer runs out to open the exit. Ghost combat skills: Q/1 Decoy, 2 EMP Shock, 3 Overclock Surge.</div>
         <div class="touchonly"><b>Touch</b> left stick moves (push it all the way = run), E button acts, FIRE shoots, tap squares, pinch to zoom, drag to look inside a terminal, tap Ghost's face for Q</div>
       </div>
       <p class="tips">Follow the gold marks on the floor to your next goal. Guards see 8 m ahead and hear you run within 4 m. Walking is silent. Walls block their view. Help from Ghost is free, but every time you let it think for you, the world loses colour.</p>
