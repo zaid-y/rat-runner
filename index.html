@@ -47,6 +47,7 @@
 <body>
   <!-- In-game display -->
   <div id="hud" hidden>
+    <div id="fx"></div>
     <div id="meter">
       <span class="label" id="meterLabel">DETECTION</span>
       <b id="status">Hidden</b>
@@ -127,6 +128,7 @@
       <label>Music <input id="setMusic" type="range" min="0" max="100" step="5"> <output id="musicText"></output></label>
       <label>Look speed in terminals <input id="setLook" type="range" min="25" max="200" step="5"> <output id="lookText"></output></label>
       <label>Flip up and down <input id="setInvert" type="checkbox"></label>
+      <label>Flash and shake <input id="setFlashes" type="checkbox"></label>
       <button id="btnSetBack" type="button" class="big">Back</button>
     </div>
   </div>

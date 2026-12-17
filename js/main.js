@@ -331,7 +331,8 @@ function start() {
     keys.add(e.code);
     if (e.repeat) return;
     const go = e.code === 'Enter' || e.code === 'Space';
-    if (G.mode === 'cutscene') { if (e.code === 'Escape') cutscene.stop(true); else if (go || e.code === 'KeyE') cutscene.press(); }
+    if (TESTING && e.code === 'KeyH' && !G.inNet && (G.mode === 'start' || G.mode === 'play')) goHack();
+    else if (G.mode === 'cutscene') { if (e.code === 'Escape') cutscene.stop(true); else if (go || e.code === 'KeyE') cutscene.press(); }
     else if (G.mode === 'credits') { if (e.code === 'Escape') endCredits(); }
     else if (G.mode === 'start' || G.mode === 'pause') menuKey(e, go && !onControl);
     else if (G.mode === 'caught' && (go || e.code === 'KeyR')) beginGame(true);
@@ -369,7 +370,7 @@ function start() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseAll(); stopMusic(); } });
 
   // ---------------------------------------------------------------- screens and chat
-  const hud = $('hud'), hackEl = $('hack'), gridEl = $('grid'), promptEl = $('prompt');
+  const fxEl = $('fx'), hud = $('hud'), hackEl = $('hack'), gridEl = $('grid'), promptEl = $('prompt');
   const SCREENS = ['menu', 'start', 'settings', 'caught', 'choice', 'ending', 'pause'];
   const showScreen = (id) => SCREENS.forEach((s) => { $(s).hidden = s !== id; });
   const onClick = (id, fn) => $(id).addEventListener('click', (e) => { e.currentTarget.blur(); unlockAudio(); fn(); });
@@ -396,7 +397,8 @@ function start() {
 
   // Settings: kept in this browser. Speeds are a percentage of the numbers in SETTINGS.
   const BASE = { netMouse: S.netLookMouse, netTouch: S.netLookTouch };
-  const saved = { volume: 100, music: 100, look: 100, invertY: false };
+  const saved = { volume: 100, music: 100, look: 100, invertY: false,
+    flashes: !window.matchMedia('(prefers-reduced-motion: reduce)').matches };
   try {
     const old = JSON.parse(localStorage.getItem('leak.settings')) || {};
     for (const k in saved) if (typeof old[k] === typeof saved[k]) saved[k] = old[k];
@@ -412,9 +414,11 @@ function start() {
     $('lookText').textContent = `${saved.look}%`;
   }
   $('setVolume').value = saved.volume; $('setMusic').value = saved.music; $('setLook').value = saved.look; $('setInvert').checked = saved.invertY;
+  $('setFlashes').checked = saved.flashes;
   applySettings();
   $('settings').addEventListener('input', () => {
-    Object.assign(saved, { volume: +$('setVolume').value, music: +$('setMusic').value, look: +$('setLook').value, invertY: $('setInvert').checked });
+    Object.assign(saved, { volume: +$('setVolume').value, music: +$('setMusic').value, look: +$('setLook').value, invertY: $('setInvert').checked,
+      flashes: $('setFlashes').checked });
     applySettings();
     try { localStorage.setItem('leak.settings', JSON.stringify(saved)); } catch (e) { /* private window: not kept */ }
   });
@@ -426,8 +430,9 @@ function start() {
   onClick('btnDelete', () => chooseEnding('keep'));
 
   // Test mode: add ?god to the address. Guards still see you, but nothing can catch or hurt you. G turns it off and on,
-  // N jumps to the next goal. Players never see any of this without ?god.
-  const TESTING = new URLSearchParams(location.search).has('god');
+  // N jumps to the next goal, H goes straight into the hack world. ?god.hack does that as soon as the page opens.
+  // Players never see any of this without ?god.
+  const query = new URLSearchParams(location.search), HACK = query.has('god.hack'), TESTING = HACK || query.has('god');
   function setGod(on) {
     G.god = on;
     nr.setGod(on);
@@ -439,6 +444,16 @@ function start() {
     const t = terminals.find((o) => !o.done);
     Object.assign(P, t ? { x: t.sx, z: t.sz } : { x: exit.x, z: exit.z }, { vx: 0, vz: 0 });
     camTarget.set(P.x, 0, P.z);
+  }
+  function goHack() {                                               // as if you had found everything before the server
+    const i = terminals.findIndex((t) => t.deep);
+    resetLevel(i, S.clarity, 0, null, 0, { lock: i - 1, lost: true, wired: true, doors: 0, tricks: 0 });   // every lock open, Ghost plugged in
+    showScreen(null);
+    hud.hidden = false;
+    G.mode = 'play';
+    clearChat();
+    skipAhead();
+    enterNet(terminals[i]);
   }
   onClick('btnGod', () => setGod(!G.god));
   onClick('btnSkip', skipAhead);
@@ -452,10 +467,11 @@ function start() {
   // checkpoint. keepPlace = where you last came out of the stairs, keepDepth = how many maze floors are done (0 to 5).
   function resetLevel(keepFiles = 0, keepClarity = S.clarity, keepAI = 0, keepPlace = null, keepDepth = 0, team = null) {
     if (G.inNet) { nr.stop(); document.body.classList.remove('net'); unlockPointer(); }
+    fxEl.className = '';
     Object.assign(G, {
       alert: 0, files: keepFiles, hack: null, hunt: keepFiles >= terminals.length, time: 0, seen: false,
       warned: false, stepT: 0, seenT: 0, sirenT: 0, knownX: 0, knownZ: 0, ping: false,
-      grace: 0, inNet: false, netTerm: null, clarity: keepClarity, aiUsed: keepAI,
+      grace: 0, lostT: 0, inNet: false, netTerm: null, clarity: keepClarity, aiUsed: keepAI,
       place: keepPlace, depth: keepDepth,
       // You and Ghost: the last lock you opened (its door's `after`), whether you lost it upstairs and plugged it in again,
       // and how many locks and tricks you did together. Kept when you try again.
@@ -755,6 +771,19 @@ function start() {
   }
 
   // ---------------------------------------------------------------- jacking into a terminal (Netrunner)
+  // Screen effects, see #fx in style.css: 'hurt top' (or right, bottom, left), 'pulse', 'glitch' and 'glitch lost'. False when the
+  // player turned them off. At most 3 hurt flashes a second, however many flies bite: faster ones can trigger seizures.
+  let hurtAt = 0;
+  function screenFx(cls) {
+    if (!saved.flashes) return false;
+    const now = performance.now();
+    if (cls.startsWith('hurt')) { if (now - hurtAt < 350) return true; hurtAt = now; }
+    fxEl.className = '';
+    void fxEl.offsetWidth;                                       // starts the animation again
+    fxEl.className = cls;
+    nr.shake();
+    return true;
+  }
   const pointerLocked = () => document.pointerLockElement === canvas;
   function lockPointer() {
     if (isTouch() || pointerLocked() || !canvas.requestPointerLock) return;
@@ -917,7 +946,7 @@ function start() {
     say('GHOST', SAYS.thoughts[G.depth]);
     G.depth++;
     sfx.hacked();
-    nr.start(floorForStage(G.depth), G.clarity);
+    nr.start(floorForStage(G.depth), G.clarity, saved.flashes);
     floorHint();
   }
   function exitNet(won, why) {
@@ -926,6 +955,8 @@ function start() {
     nr.stop();
     G.inNet = false;
     G.netTerm = null;
+    G.lostT = 0;
+    fxEl.className = '';
     document.body.classList.remove('net');
     unlockPointer();
     releaseMoveKeys();
@@ -1455,6 +1486,11 @@ function start() {
 
   // ---------------------------------------------------------------- one Netrunner step (Leak waits meanwhile)
   function updateNet(dt) {
+    if (G.lostT > 0) {                                             // caught: everything stands still in the glitch, then out
+      nr.update(dt, {});
+      if ((G.lostT -= dt) <= 0) exitNet(false, G.lostWhy);
+      return;
+    }
     updateHack(dt);
     let side = 0, fwd = 0, turn = 0, run = keys.has('ShiftLeft') || keys.has('ShiftRight');
     if (!G.hack) {
@@ -1481,10 +1517,17 @@ function start() {
       else if (e.type === 'gear') sfx.hacked();
       else if (e.type === 'cage') { sfx.door(); sayNow('GHOST', 'The cage is open. Take the last gear.'); }
       else if (e.type === 'ready') { sfx.door(); sayNow('GHOST', nr.puzzleLevel != null ? 'All the gears. Crack the lock on the hole with E.' : 'The hole is open.'); }
-      else if (e.type === 'hit' || e.type === 'shot' || e.type === 'trap') sfx.wrong();
-      else if (e.type === 'alarm') { sfx.alarm(); sayNow('GHOST', 'You have the file, and the Watchdog is awake. 30 seconds. Run for the hole!'); }
+      else if (e.type === 'ambush') { sfx.alarm(); sayNow('GHOST', 'More bots are coming out from behind the wooden wall. Get behind a pillar!'); }
+      else if (e.type === 'fall') { sfx.caught(); sayNow('GHOST', 'You fell into a pit. Back to the start, and they noticed: more danger.'); }
+      else if (e.type === 'hit' || e.type === 'shot') { sfx.wrong(); screenFx(`hurt ${e.from}`); }
+      else if (e.type === 'trap') { sfx.wrong(); sfx.glitch(); screenFx('glitch'); }
+      else if (e.type === 'alarm') { sfx.alarm(); screenFx('pulse'); sayNow('GHOST', 'You have the file, and the Watchdog is awake. 30 seconds. Run for the hole!'); }
       else if (e.type === 'win') { if (G.depth < FILES.length - 1) nextFloor(); else exitNet(true); return; }
-      else if (e.type === 'lose') { exitNet(false, e.why); return; }
+      else if (e.type === 'lose') {
+        closeHackPanel();
+        if (screenFx('glitch lost')) { sfx.glitch(); G.lostT = 0.5; G.lostWhy = e.why; } else exitNet(false, e.why);
+        return;
+      }
     }
     if (nr.state.seen) { G.seenT -= dt; if (G.seenT <= 0) { sfx.seen(nr.danger); G.seenT = 0.18; } }
     updateChat(dt);
@@ -1618,6 +1661,7 @@ function start() {
   window.gameStarted = true;
   if (window.loadTimeoutShown) { $('error').hidden = true; window.errorShown = false; }   // slow internet: the game did load after all
   window.game = { G, P, guards, cams, terminals, doors, world, view, nr, SETTINGS, cutscene, friend };
+  if (HACK) goHack();
 }
 
 try {

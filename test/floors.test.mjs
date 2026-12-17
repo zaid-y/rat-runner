@@ -11,6 +11,10 @@ for (const num of [6, 5, 4, 3, 2, 1]) {
   const boxes = [];
   for (const [x, z, w, d] of F.blocks || []) boxes.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2]);
   for (const [x, z, w] of F.screens || []) boxes.push([x - w / 2, x + w / 2, z - 0.35, z + 0.35]);
+  for (const [x, z, len] of F.flats || []) boxes.push([x - 0.25, x + 0.25, z - len / 2, z + len / 2]);
+  for (const [x, z] of F.pits || []) boxes.push([x - 1, x + 1, z - 1, z + 1]);
+  if (F.button) boxes.push([F.button[0] - 2, F.button[0] + 2, F.button[1] - 2, F.button[1] + 2]);
+  if (F.cheese) boxes.push([F.cheese[0] - 0.4, F.cheese[0] + 0.4, F.cheese[1] - 0.4, F.cheese[1] + 0.4]);
   if (F.power) boxes.push([F.power.x - 0.45, F.power.x + 0.45, F.power.z - 0.3, F.power.z + 0.3]);
   for (const t of F.turrets || []) boxes.push([t.x - 0.3, t.x + 0.3, t.z - 0.3, t.z + 0.3]);
   for (const e of F.eyes || []) boxes.push([e.x - 0.3, e.x + 0.3, e.z - 0.3, e.z + 0.3]);
@@ -50,6 +54,24 @@ for (const num of [6, 5, 4, 3, 2, 1]) {
     const clear = (F.bugHoleClear || 0) + (F.bugHome || 0), d = Math.hypot(x - F.hole[0], z - F.hole[1]);
     if (F.bugHoleClear && d < clear) fail(`floor ${num}: bug at ${x},${z} can wander within ${F.bugHoleClear} of the hole (start ${d.toFixed(1)} away)`);
     if (Math.hypot(x - F.start[0], z - F.start[1]) < 5 + (F.bugHome || 0)) fail(`floor ${num}: bug at ${x},${z} could sense you at the start`);
+  }
+  // The floor marks lead straight from goal to goal, so they must never lead into a pit (you fall in within 1.15).
+  const stops = [F.start, ...(F.gears || []).map((g) => [g.x, g.z]), ...(F.file ? [F.file] : []), F.hole];
+  for (let i = 1; i < stops.length; i++) for (const [x, z] of F.pits || []) {
+    const [ax, az] = stops[i - 1], dx = stops[i][0] - ax, dz = stops[i][1] - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    if (Math.hypot(ax + dx * t - x, az + dz * t - z) < 1.5) fail(`floor ${num}: the marks to stop ${i} lead into the pit at ${x},${z}`);
+  }
+  // Pits have a rim of 1.5 and the hole one of 1.55: they must not overlap each other or hang over the edge.
+  for (const [x, z] of F.pits || []) {
+    if (Math.hypot(x, z) + 1.5 > F.radius - 0.4) fail(`floor ${num}: pit at ${x},${z} hangs over the edge`);
+    if (Math.hypot(x - F.hole[0], z - F.hole[1]) < 3.05) fail(`floor ${num}: pit at ${x},${z} overlaps the hole`);
+  }
+  for (const b of F.bots || []) {
+    if (!b.post) continue;
+    reach(...b.post, 0.5, 'waiting bot');
+    if (!free(...b.post)) fail(`floor ${num}: waiting bot at ${b.post} inside a block`);
+    if (Math.hypot(b.post[0] - F.start[0], b.post[1] - F.start[1]) < 8) fail(`floor ${num}: waiting bot at ${b.post} could see you at the start`);
   }
   for (const b of F.bots || []) b.path.forEach(([x, z], i) => {
     const [x2, z2] = b.path[(i + 1) % b.path.length];
