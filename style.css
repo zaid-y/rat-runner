@@ -20,7 +20,7 @@ html, body {
 canvas {
   display: block;
   touch-action: none;
-  cursor: grab;
+  cursor: default;
   image-rendering: pixelated;          /* big, hard-edged pixels */
   image-rendering: crisp-edges;
 }
@@ -29,11 +29,13 @@ canvas {
   canvas { image-rendering: pixelated; }
 }
 
-canvas.dragging {
+body.net canvas { cursor: grab; }
+
+body.net canvas.dragging {
   cursor: grabbing;
 }
 
-.shadow-text, #prompt, #files, #sneak, #meter {
+.shadow-text, #prompt, #files, #running, #meter {
   text-shadow: 1px 1px 0 #090a0d, -1px 0 0 #090a0d;
 }
 
@@ -160,56 +162,148 @@ canvas.dragging {
   font-size: 16px;
 }
 
-#chat {
+/* Quest list: under the top line on the right. */
+#quest {
   position: absolute;
-  top: 12px;
-  left: 14px;
-  width: min(380px, 42vw);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 14px;
-  line-height: 1.35;
-}
-
-#chat p {
-  margin: 0;
-  padding: 6px 9px;
+  top: 46px;
+  right: 14px;
+  width: min(250px, 34vw);
+  padding: 8px 11px 9px;
   background: rgba(9, 10, 13, 0.88);
-  border-left: 2px solid #697fa4;
-  animation: pop 0.2s steps(2);
+  border-right: 2px solid #d1b488;
+  font-size: 14px;
+  line-height: 1.3;
 }
 
-#chat p.file {
-  border-left-color: #d1b488;
-}
-
-#chat p.old {
-  opacity: 0.5;
-}
-
-#chat b {
-  color: #697fa4;
-  margin-right: 6px;
-  font-weight: 700;
-}
-
-#chat p.file b {
+#quest h3 {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 2px;
+  text-transform: uppercase;
   color: #d1b488;
 }
+
+#questNow { margin: 0 0 7px; font-size: 16px; color: #fff; }
+#questNow b { font-weight: 400; white-space: nowrap; color: #d1b488; }
+
+#questList { list-style: none; margin: 0; padding: 0; }
+#questList li { position: relative; padding-left: 18px; color: #8b8884; }
+#questList li::before {                    /* an empty box, a gold one for now, a filled one when done */
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: 5px;
+  width: 6px;
+  height: 6px;
+  border: 1px solid #8b8884;
+}
+#questList .now { color: #d1b488; }
+#questList .now::before { border-color: #d1b488; }
+#questList .done { color: #697fa4; text-decoration: line-through; }
+#questList .done::before { border-color: #697fa4; background: #697fa4; }
+body.hacking #quest { display: none; }     /* the puzzle is there */
+
+/* Ghost: its face is always at the bottom left, and what it says comes out of it. */
+#ghost {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  max-width: min(470px, 92vw);
+}
+
+#ghostFace {
+  flex: none;
+  position: relative;
+  width: 66px;
+  height: 66px;
+  box-sizing: border-box;
+  padding: 8px 8px 13px;
+  background: rgba(9, 10, 13, 0.88);
+  border: 2px solid #697fa4;
+  pointer-events: auto;
+  touch-action: none;
+}
+.ghostface { display: block; width: 100%; image-rendering: pixelated; }
+.ghostface.big { width: 84px; margin: 0 auto 12px; animation: float 1.2s steps(3) infinite alternate; }
+#ghost.talk .ghostface { animation: float 0.16s steps(2) infinite alternate; }
+#ghost.gone #ghostFace { border-color: #323134; }
+#ghost.gone .ghostface { opacity: 0.13; }
+#ghostFace i { position: absolute; left: 6px; right: 6px; bottom: 5px; height: 3px; background: #26262b; }
+#ghostFace u { display: block; height: 100%; background: #8fa6cc; }
+
+#ghostSide { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+#ghostSay {
+  padding: 8px 12px 10px;
+  background: rgba(9, 10, 13, 0.92);
+  border-left: 2px solid #8fa6cc;
+  color: #fff;
+  font-size: 17px;
+  line-height: 1.3;
+  animation: pop 0.2s steps(2);
+}
+#ghostSay[hidden], #ghostQ[hidden], #count[hidden] { display: none; }
+#ghostSay b { display: block; font-size: 12px; font-weight: 400; letter-spacing: 2px; color: #8fa6cc; }
+#ghostSay b:empty { display: none; }
+#ghostRest { visibility: hidden; }
+#ghostSay.story { border-left-color: #8b8884; color: #c9c5bf; }
+#ghostSay.file { border-left-color: #d1b488; font-size: 15px; }
+#ghostSay.file b { color: #d1b488; }
+#ghostQ { padding: 3px 8px; background: rgba(9, 10, 13, 0.8); color: #8fa6cc; font-size: 14px; }
+@keyframes float { to { translate: 0 -4px; } }
+
+/* Opening a lock together: 3, 2, 1, E! */
+#count {
+  position: absolute;
+  left: 50%;
+  top: 24%;
+  transform: translateX(-50%);
+  font: 600 110px / 1 'Handjet', 'Pixelify Sans', monospace;
+  color: #8fa6cc;
+  text-shadow: 4px 4px 0 #090a0d;
+}
+#count.now { color: #fff; }
+
+#marks .aim {
+  padding: 0 7px;
+  font-size: 18px;
+  color: #090a0d;
+  background: #8fa6cc;
+  text-shadow: none;
+}
+#marks .aim[hidden] { display: none; }
+#choice .voice { color: #e6ecf8; font-size: 18px; }
 
 @keyframes pop {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
-#sneak {
+/* Stamina: only there while it is not full. Red = out of breath. */
+#stamina {
+  position: absolute;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  width: 130px;
+  height: 5px;
+  padding: 2px;
+  background: rgba(9, 10, 13, 0.85);
+}
+#stamina[hidden] { display: none; }
+#staminaFill { height: 100%; background: #d1b488; }
+#stamina.tired #staminaFill { background: #c0584a; }
+
+#running {
   position: absolute;
   left: 50%;
   bottom: 74px;
   transform: translateX(-50%);
   font-size: 13px;
-  color: #697fa4;
+  color: #c0584a;
 }
 
 #prompt {
@@ -224,7 +318,7 @@ canvas.dragging {
   color: #d1b488;
 }
 
-#prompt, #sneak {                       /* a dark strip, so it can be read on the bright cheese floor */
+#prompt, #running {                     /* a dark strip, so it can be read on the bright cheese floor */
   padding: 1px 8px;
   background: rgba(9, 10, 13, 0.88);
 }
@@ -398,7 +492,7 @@ body.touch #hack .keys {
 #god {
   position: absolute;
   left: 14px;
-  bottom: 14px;
+  top: 14px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -407,8 +501,7 @@ body.touch #hack .keys {
 
 #god[hidden] { display: none; }
 #god button { padding: 4px 8px; font-size: 12px; }
-body.touch #god { bottom: 262px; }
-@media (max-width: 720px) { #god { bottom: 100px; } }
+body.touch #god { top: auto; bottom: 262px; }
 
 body.touch #btnPause { padding: 9px 16px; }
 body.net canvas { cursor: crosshair; }
@@ -475,6 +568,40 @@ body.hacking #touch {
   touch-action: none;
 }
 
+/* Inside the server: a FIRE button above the E button (touch only), and a small crosshair in the middle. */
+#btnFire {
+  display: none;
+  position: absolute;
+  right: 28px;
+  bottom: 134px;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  font-size: 18px;
+  color: #c0584a;
+  border-color: #823b32;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+body.net #btnFire { display: block; }
+
+#crosshair {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  background:
+    linear-gradient(#d1b488, #d1b488) center / 2px 14px no-repeat,
+    linear-gradient(#d1b488, #d1b488) center / 14px 2px no-repeat;
+  opacity: 0.8;
+}
+
+body.net:not(.hacking) #crosshair { display: block; }
+
 .touchonly {
   display: none;
 }
@@ -486,7 +613,7 @@ body.touch .touchonly {
 /* Touch: keep the detection bar and text above the stick and the E button. */
 body.touch #meter { bottom: 172px; }
 body.touch #prompt { bottom: 204px; }
-body.touch #sneak { bottom: 232px; }
+body.touch #running { bottom: 232px; }
 
 /* ---------- screens ---------- */
 
@@ -732,6 +859,8 @@ button.alt {
   color: #d1b488;
 }
 
+#cutscene.press #cutWords { color: #fff; font-size: clamp(24px, 4.6vh, 40px); animation: float 0.6s steps(2) infinite alternate; }
+#cutscene.press { cursor: pointer; }
 #cutWords.ghost b { color: #8fa6cc; }
 #cutWords.guard b { color: #c0584a; }
 
@@ -890,11 +1019,11 @@ body.paused #btnStart { display: none; }
 
 /* ---------- smaller screens ---------- */
 
-/* The chat moves below the top line, so it never covers the goal or the Pause button. */
 @media (max-width: 1000px) {
-  #chat { top: 52px; }
   #files { left: 14px; }
 }
+@media (max-width: 1290px) { #ghost { bottom: 82px; } }          /* above the detection bar */
+body.touch #ghost { top: 52px; bottom: auto; align-items: flex-start; max-width: min(400px, 55vw); }
 
 /* Narrow windows: the puzzle sits at the bottom centre instead of the right side. */
 @media (max-width: 760px) {
@@ -912,8 +1041,12 @@ body.paused #btnStart { display: none; }
   #settings label { grid-template-columns: 1fr 1fr 44px; }
   #settings input[type=range] { width: 100%; min-width: 0; }
   #files { font-size: 13px; }
-  #chat { width: calc(100vw - 110px); font-size: 12px; }
-  #chat p.old { display: none; }           /* phones: only the 2 newest messages */
+  #quest { top: 44px; left: 14px; right: 14px; width: auto; padding: 5px 9px; border-right: 0; border-left: 2px solid #d1b488; }
+  #quest h3, #questList { display: none; }  /* phones: only what to do now */
+  #questNow { margin: 0; font-size: 14px; }
+  #ghost, body.touch #ghost { top: 84px; bottom: auto; align-items: flex-start; max-width: 94vw; }
+  #ghostFace { width: 54px; height: 54px; padding: 7px 6px 11px; }
+  #ghostSay { font-size: 15px; }
 }
 
 /* Upright phones: the puzzle uses 90% of the screen width. */
@@ -928,11 +1061,13 @@ body.touch.hacking #meter { bottom: 14px; }
 /* Narrow windows: the puzzle fills the bottom, so the detection bar moves to the top while you hack. */
 @media (max-width: 760px) {
   body.hacking #meter, body.touch.hacking #meter { bottom: auto; top: 52px; }
-  body.hacking #chat { display: none; }
+  body.hacking #ghost { display: none; }
 }
 
 /* Short screens such as sideways phones: grid on the left, words and buttons on the right, so it all fits. */
 @media (max-height: 500px) {
+  #questList { display: none; }
+  #questNow { margin: 0; font-size: 14px; }
   #hack {
     left: auto;
     right: 12px;
@@ -958,5 +1093,5 @@ body.touch.hacking #meter { bottom: 14px; }
   #hack .row { grid-area: row; margin-top: 0; }
   #hack .keys { display: none; }
   body.hacking #meter, body.touch.hacking #meter { top: auto; bottom: 10px; }
-  body.hacking #chat { display: none; }
+  body.hacking #ghost { display: none; }
 }

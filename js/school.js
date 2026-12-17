@@ -6,7 +6,8 @@
 //   z -14.5 to 22  yard: flagpole, covered walkway, football field, bushes along the west wall; school gate at z 22
 // The second floor is the same shape, drawn 60 further north (z - 60) so it needs no new rules: the stairs just move you.
 //   rooms: Server room | Document room | middle stairs (locked) | Head's office | Lab (a teacher sits there) | side stairs
-// Way through: gate -> behind the bushes -> Classroom -> Staff room (teacher card) -> side stairs -> Head's office (door
+// Doors with `stand` are locks that you and Ghost open together, standing there. `after` = how many things you need, less 1.
+// Way through: gate (with Ghost) -> behind the bushes -> Classroom -> Staff room (teacher card) -> side stairs -> Head's office (door
 // code) -> Server room (one computer, all 6 maze floors) -> middle stairs -> flag square -> out of the gate.
 
 const H = 2, R90 = Math.PI / 2;      // wall height
@@ -128,12 +129,13 @@ export const SCHOOL = {
   ],
 
   doors: [
-    { x: 23.5, z: -18, w: 2, d: 0.4, h: H, after: 0, prompt: 'Locked. It needs a teacher card. Look in the staff room.' },
+    { x: -18.4, z: 22, w: 6, d: 0.4, h: H, after: -1, stand: [-18.4, 23.2], prompt: '' },
+    { x: 23.5, z: -18, w: 2, d: 0.4, h: H, after: 0, stand: [23.5, -17], prompt: 'Locked. It needs a teacher card. Look in the staff room.' },
     { x: -2, z: -18, w: 2, d: 0.4, h: H, after: 2, prompt: 'Locked from the inside. Use the side stairs on the right.' },
     ...up([
-      { x: -20, z: -18, w: 2, d: 0.4, h: H, after: 1, prompt: 'Server room. It needs a door code. The head of the school must have it.' },
-      { x: -15, z: -22, w: 0.4, d: 2, h: H, after: 1, prompt: 'Server room. It needs a door code. The head of the school must have it.' },
-      { x: -2, z: -18, w: 2, d: 0.4, h: H, after: 2, prompt: 'The middle stairs. The lock is run by the server.' },
+      { x: -20, z: -18, w: 2, d: 0.4, h: H, after: 1, stand: [-20, -17 + UP], prompt: 'Server room. It needs a door code. The head of the school must have it.' },
+      { x: -15, z: -22, w: 0.4, d: 2, h: H, after: 1, stand: [-14, -22 + UP], prompt: 'Server room. It needs a door code. The head of the school must have it.' },
+      { x: -2, z: -18, w: 2, d: 0.4, h: H, after: 2, stand: [-2, -17 + UP], prompt: 'The middle stairs. The lock is run by the server.' },
     ]),
   ],
 
@@ -167,6 +169,28 @@ export const SCHOOL = {
     { x: -26.2, z: -15.2 + UP, face: R90 },                            // and the server room door
   ],
 
+  // Safer ways for the guide line, by how many things you have: it goes through these points until you are past them.
+  // Without them it takes the shortest way, which at the start is straight past a camera.
+  guide: [
+    [
+      { x: -27, z: 16, past: (x, z) => z < 16.5 },                     // behind the bushes
+      { x: -27, z: -12, past: (x, z) => z < -11.5 },
+      { x: -20, z: -20, past: (x, z) => z < -18.5 },                   // Classroom, joined to the staff room
+    ],
+    [{ x: 11.2, z: -22, past: (x) => x > 10.8 }],          // Computer room and School office, off the corridor
+  ],
+
+  // Ghost cannot follow you to the second floor until you plug it in here (E).
+  socket: { x: 11.6, z: -20.3 + UP, sx: 12.5, sz: -20 + UP },
+  // Things Ghost can make a noise with (Q), besides covering the eyes of cameras. x, z: where guards go to look.
+  machines: [
+    { x: -3, z: -9.3, label: 'Make a noise' }, { x: 3, z: -9.3, label: 'Make a noise' },            // loudspeakers
+    { x: 5.2, z: -23.4, label: 'Make a noise' },                                                     // Computer room
+    { x: -12, z: -17.1, bell: true, label: 'Ring the bell' }, { x: 14.5, z: -17.1, bell: true, label: 'Ring the bell' },
+    { x: 18.8, z: -23.6 + UP, label: 'Make a noise' },                                               // Lab
+    { x: -5.5, z: -17.1 + UP, bell: true, label: 'Ring the bell' }, { x: 8, z: -17.1 + UP, bell: true, label: 'Ring the bell' },
+  ],
+
   // Place names for the top of the screen: the first one you stand in.
   areas: [
     ['Server room', -25, -15, -86, -78], ['Document room', -15, -5, -86, -78], ['Middle stairs', -5, 1, -86, -78],
@@ -177,27 +201,23 @@ export const SCHOOL = {
   ],
 
   text: {
-    intro: [
-      'You heard it too, right? The university and the government want everyone hooked on AI. The proof is on a server on the second floor of this school.',
-      'The side stairs need a teacher card, and the staff room has one. The camera watches the walkway, so try the bushes by the left wall.',
-    ],
     // One per thing in `terminals`.
     items: [
-      { who: 'CARD', text: 'Teacher card: opens the side stairs.', ghost: 'Good. The side stairs are at the right end of the corridor. The rooms next to it are joined, so you can stay off the corridor.' },
-      { who: 'CODE', text: 'Written on the board for everyone to see: the server room code.', ghost: 'People are always the weakest lock. The server room is at the far left end.' },
-      { who: 'DOOR', text: 'The server opened the middle stairs.', ghost: '...You were not meant to open that last one. Forget it. Take the middle stairs and run for the gate. They know someone is here.' },
+      { who: 'CARD', text: 'Teacher card: opens the side stairs.', ghost: 'Good hands. Now the side stairs, at the right end of the corridor. That lock needs both of us.' },
+      { who: 'CODE', text: 'Written on the board for everyone to see: the server room code.', ghost: 'You have half of the code now. I am the other half. Server room, far left.' },
+      { who: 'DOOR', text: 'The server woke the alarm. They know someone is here.', ghost: '' },
     ],
-    upstairs: "A teacher sits in the lab next door and hears very well, so sneak there. Or wait out the cameras in the corridor. You want the head's office.",
-    // [on the ground floor, upstairs], by how many of the things you have.
+    upstairs: 'Ghost is gone. There is a network socket in the lab, one door to the left. The teacher in there hears very well, so do not run.',
+    // The quest list on the right, one per thing in `terminals` and then the way out.
+    quest: ['Find the teacher card', 'Copy the server room code', 'Hack the school server', 'Get out with the files'],
+    // What to do now: [on the ground floor, upstairs], by how many of the things you have.
     goal: [
-      ['find the teacher card in the staff room', 'go back down'],
+      ['follow the bushes on the left to the staff room', 'go back down'],
       ['take the side stairs on the right', "find the server room code in the head's office"],
       ['go back up the side stairs', 'reach the server room on the far left'],
       ['get out through the gate', 'go down the middle stairs'],
     ],
-    retry: 'You keep what you found. Stay out of their sight.',
     caught: 'Security has you. You keep what you found and start again from the last safe place.',
     caughtFirst: 'Security has you. Try again from the school gate.',
-    leave: 'The gate is right there. Step onto the ring to get out.',
   },
 };

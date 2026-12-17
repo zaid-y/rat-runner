@@ -91,6 +91,14 @@
 //   createDeskScreen(p, desk)  a monitor, 0.5 tall, faces +z. p: 'yes' or 'ghost'. desk: puts it on a 0.75 high desk.
 //                              setOn(bool): the picture on or off.
 //
+// GHOST (js/ghost.js). No lights of their own.
+//   createGhost()              the partner: 0.6 wide, made of little squares, faces +z, middle at 0. setApart(k): 0 = whole,
+//                              1 = the squares have drifted up and away.
+//   createBell(), createSocket()   a red bell on a wall, and the network socket that brings Ghost upstairs (setOn(bool)).
+//
+// GUNFIRE (server part): createGun() goes on the camera; see the notes above createGun at the end of this file.
+//   Enemies (captcha bot, IDS man, fly, turret, and their block fallbacks) have userData.hit(point?), die() and revive();
+//   userData.dead / userData.gone. The Watchdog has hit() and setStunned(bool) but cannot die.
 // MODELS: the hamster, the cat guards and the 4 maze enemies load from models/*.glb. If one fails to load (or takes over 10 s), a
 // warning goes to the browser console and that piece uses its old block shape, with the same userData hooks.
 
@@ -1433,7 +1441,7 @@ export function createScreen(w = 2) {
 
 // ---------------------------------------------------------------- enemies and traps
 
-// The models in models/ were made with Tripo. All of them have bones (no ready-made animations), and the
+// The models in models/ were made with Tripo. All but the head of the school have bones (no ready-made animations), and the
 // code turns those bones: see joint() and the pose functions below.
 // They load before the game starts. Each keeps its own colours, but gets big pixels and the stepped light.
 // Each model loads on its own. If one fails (missing file, no internet, broken file), it becomes null, a warning goes
@@ -1463,8 +1471,8 @@ const loadModel = async (file) => {
     return null;
   }
 };
-const [HAMSTER, CAT, LIZARD, GUNNER, FLY, IDS_MAN] = await Promise.all(
-  ['hamster', 'guard-cat', 'captcha-lizard', 'gunner', 'fly', 'ids-man'].map(loadModel));
+const [HAMSTER, CAT, LIZARD, GUNNER, FLY, IDS_MAN, HEAD] = await Promise.all(
+  ['hamster', 'guard-cat', 'captcha-lizard', 'gunner', 'fly', 'ids-man', 'head'].map(loadModel));
 
 // A model in a group scaled to size. Add eyes and lights to it in the model's own units.
 function modelRig(model, size) {
@@ -1538,7 +1546,7 @@ export function createCaptchaBot() {
     fall.rotation.z = ease(fall.rotation.z, down ? Math.PI : 0, dt, 8);
     fall.position.y = ease(fall.position.y, down ? 0.47 * size : 0, dt, 8);
   });
-  return root;
+  return shootable(root, 1.0);
 }
 
 export function createIdsEye() {
@@ -1558,7 +1566,7 @@ export function createIdsEye() {
     arm(breath - raised * 1.45);                                    // he points at you when he sees you
     armL(breath);
   });
-  return root;
+  return shootable(root, 1.3);
 }
 
 export function createFly() {
@@ -1600,7 +1608,7 @@ export function createFly() {
     sparks[0].visible = stunned && blink;
     sparks[1].visible = stunned && !blink;
   });
-  return root;
+  return shootable(root, 0.8);
 }
 
 export function createTurret() {
@@ -1620,7 +1628,9 @@ export function createTurret() {
   const flashes = [-1, 1].map((side) => star(MAZE_MAT.muzzle, side * 0.245, 0.17, 0.07, 0.36));
   hold(body, 'handR', flashes[0]);
   hold(body, 'handL', flashes[1]);
-  const streaks = [-1, 1].map((side) => block(MAZE_MAT.white, 0.03, 0.03, 1, side * 0.2, 1.05, 0, false));
+  // See-through in name only: your own shots ignore such parts, so the streaks are no target.
+  const streakMat = glow(0xffffff, { transparent: true, depthWrite: false });
+  const streaks = [-1, 1].map((side) => block(streakMat, 0.03, 0.03, 1, side * 0.2, 1.05, 0, false));
   streaks.forEach((s) => { s.visible = false; root.add(s); });
   let charge = 0, flashT = 0, aim = 0, reach = 0;
   // Laser from his eye, straight ahead (+z), this many metres long. 0 hides it.
@@ -1644,7 +1654,7 @@ export function createTurret() {
     aim = ease(aim, charge > 0 || flashT > 0 ? 1 : 0, dt, 8);
     for (const turn of arms) turn(-aim * 1.35 - Math.max(0, flashT) * 2);       // guns up while he watches you, with a kick
   });
-  return root;
+  return shootable(root, 1.2);
 }
 
 export function createMouseTrap(n = 1) {
@@ -1721,16 +1731,27 @@ export function createWatchdog() {
   };
   root.userData.setDistracted = (v) => {                            // head down at the bowl, eyes dim
     distracted = !!v;
-    for (const e of eyes) e.material = distracted ? MAT.stoneMid : MAT.lantern;
+    for (const e of eyes) e.material = distracted || stunned ? MAT.stoneMid : MAT.lantern;
+  };
+  // Stunned by gunfire: eyes dark, head down, blue sparks over the head. It cannot die.
+  let stunned = false;
+  const sparks = [block(MAT.ledInfo, 0.1, 0.1, 0.1, 0.25, 1.95, 0.7, false), block(MAT.ledInfo, 0.1, 0.1, 0.1, -0.2, 2.05, 0.5, false)];
+  sparks.forEach((s) => { s.visible = false; rig.add(s); });
+  root.userData.setStunned = (v) => {
+    stunned = !!v;
+    root.userData.setDistracted(distracted);
   };
   root.userData.setTime(30);
   const walk = walker(root, rig, 0.08, 0.03);
   animate(root, (dt, t) => {
     walk(dt);
-    head.rotation.x = ease(head.rotation.x, distracted ? 0.55 : 0, dt, 6);
+    head.rotation.x = ease(head.rotation.x, distracted || stunned ? 0.55 : 0, dt, 6);
     tail.rotation.y = distracted ? Math.sin(t * 12) * 0.5 : 0;
+    const blink = Math.floor(t * 8) % 2 === 0;
+    sparks[0].visible = stunned && blink;
+    sparks[1].visible = stunned && !blink;
   });
-  return root;
+  return shootable(root, 1.3, false);
 }
 
 export function createBowl() {
@@ -2016,6 +2037,12 @@ export function createStudent() {
 export function createHead() {
   const root = new THREE.Group();
   root.name = 'head';
+  if (HEAD) {                                                         // a rat in a suit, no bones: it only stands and turns
+    const body = modelRig(HEAD, 1.7);
+    body.traverse((o) => { o.castShadow = o.receiveShadow = false; });
+    root.add(body);
+    return root;
+  }
   for (const x of [-0.13, 0.13]) root.add(block(MAT.cloth, 0.18, 0.75, 0.2, x, 0.375, 0));
   root.add(block(MAT.cloth, 0.6, 0.62, 0.32, 0, 1.04, 0), block(MAZE_MAT.paper, 0.2, 0.5, 0.02, 0, 1.08, 0.165), block(MAZE_MAT.redMetal, 0.07, 0.42, 0.02, 0, 1.08, 0.18));   // jacket, shirt, tie
   for (const x of [-0.37, 0.37]) root.add(block(MAT.cloth, 0.14, 0.58, 0.18, x, 1.03, 0.02), block(MAT.stone, 0.12, 0.1, 0.14, x, 0.7, 0.02));   // arms and hands
@@ -2023,9 +2050,42 @@ export function createHead() {
   return root;
 }
 
+export const GHOST_ROWS = ['..XXXXX..', '.XXXXXXX.', '.X..X..X.', '.X..X..X.', '.XXXXXXX.', '.XXXXXXX.', '.X.X.X.X.'];
+export function createGhost() {
+  const spots = [], P = 0.068;
+  GHOST_ROWS.forEach((r, y) => [...r].forEach((c, x) => { if (c === 'X') spots.push([(x - 4) * P, (3 - y) * P]); }));
+  const root = new THREE.InstancedMesh(new THREE.BoxGeometry(P, P, 0.05), glow(0xe6ecf8, { fog: false }), spots.length);
+  root.name = 'ghost';
+  root.frustumCulled = false;
+  const m = new THREE.Matrix4();
+  root.userData.setApart = (k) => {
+    spots.forEach(([x, y], i) => {                                    // one square after the other
+      const go = Math.max(0, Math.min(1, k * 2.2 - (((i * 7) % spots.length) / spots.length) * 1.2)), s = 1 - go;
+      m.makeScale(s, s, s).setPosition(x + Math.sin(i * 2.4) * go * 0.7, y + go * (1.2 + (i % 5) * 0.2), Math.cos(i * 2.4) * go * 0.4);
+      root.setMatrixAt(i, m);
+    });
+    root.instanceMatrix.needsUpdate = true;
+  };
+  root.userData.setApart(0);
+  return root;
+}
+export function createBell() {
+  const root = new THREE.Group();
+  root.add(block(MAZE_MAT.redMetal, 0.34, 0.34, 0.1, 0, 1.6, 0), block(MAT.lantern, 0.12, 0.12, 0.04, 0, 1.6, 0.06, false));
+  return root;
+}
+export function createSocket() {
+  const root = new THREE.Group(), on = glow(PALETTE.info);
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.04), on);
+  lamp.position.set(0, 0.72, 0.19);
+  root.add(block(MAT.cloth, 0.46, 0.95, 0.34, 0, 0.475, 0), lamp);
+  root.userData.setOn = (yes) => on.color.set(yes ? 0xe6ecf8 : PALETTE.info);
+  return root;
+}
+
 const PICTURES = {
   yes: { colour: H_LANTERN, rows: ['X.X.XXX.XXX', 'X.X.X...X..', '.X..XX..XXX', '.X..X.....X', '.X..XXX.XXX'] },
-  ghost: { colour: '#ffffff', rows: ['..XXXXX..', '.XXXXXXX.', '.X..X..X.', '.X..X..X.', '.XXXXXXX.', '.XXXXXXX.', '.X.X.X.X.'] },
+  ghost: { colour: '#ffffff', rows: GHOST_ROWS },
 };
 const pictureMats = {};
 export function createDeskScreen(picture = 'yes', desk = false) {
@@ -2114,7 +2174,7 @@ function blockCaptchaBot() {
     walk(dt);
     fall.rotation.x = ease(fall.rotation.x, down ? -Math.PI / 2 : 0, dt, 8);      // tips onto its back
   });
-  return root;
+  return shootable(root, 1.0);
 }
 
 function blockIdsEye() {
@@ -2146,7 +2206,7 @@ function blockIdsEye() {
   root.userData.setAlert = (t) => irisMat.color.set(PALETTE.lantern).lerp(C_DANGER, clamp01(t));
   const phase = rand() * 6;
   animate(root, (dt, t) => { float.position.y = 2.4 + Math.round(Math.sin(t * 1.5 + phase) * 3) / 30; });
-  return root;
+  return shootable(root, 2.4);
 }
 
 function blockAntivirusBug() {
@@ -2189,7 +2249,7 @@ function blockAntivirusBug() {
     sparks[0].visible = stunned && blink;
     sparks[1].visible = stunned && !blink;
   });
-  return root;
+  return shootable(root, 0.3);
 }
 
 function blockTurret() {
@@ -2230,6 +2290,185 @@ function blockTurret() {
     lensMat.color.set(0xffffff).lerp(C_DANGER, charge * 0.6);
     flashT -= dt;
     flash.visible = flashT > 0;
+  });
+  return shootable(root, 1.2);
+}
+
+// ---------------------------------------------------------------- gunfire: hit sparks, deaths and the gun
+
+// A burst of small glowing cubes that fly out, fall and vanish in steps. at is a point in the world.
+const BURST_MATS = [MAT.lantern, MAT.danger, MAZE_MAT.white];
+function burst(parent, at, count, speed, size, life = 0.7) {
+  const g = new THREE.Group();
+  parent.add(g);
+  parent.updateWorldMatrix(true, false);
+  g.position.copy(parent.worldToLocal(at.clone()));
+  const bits = [];
+  for (let i = 0; i < count; i++) {
+    const m = block(BURST_MATS[i % BURST_MATS.length], size, size, size, 0, 0, 0, false, false);
+    const a = Math.random() * Math.PI * 2, up = 0.3 + Math.random() * 0.7, s = speed * (0.5 + Math.random() * 0.7);
+    bits.push({ m, v: new THREE.Vector3(Math.cos(a) * s * (1 - up * 0.5), up * s, Math.sin(a) * s * (1 - up * 0.5)), end: life * (0.6 + Math.random() * 0.4) });
+    g.add(m);
+  }
+  let t = 0;
+  animate(g, (dt) => {
+    t += dt;
+    for (const b of bits) {
+      b.v.y -= 9.8 * dt;
+      b.m.position.addScaledVector(b.v, dt);
+      if (g.position.y + b.m.position.y < size / 2) {             // land on the floor (y 0) and stop
+        b.m.position.y = size / 2 - g.position.y;
+        b.v.set(0, 0, 0);
+      }
+      b.m.visible = t < b.end;
+    }
+    if (t >= life) g.removeFromParent();
+  });
+}
+
+// Adds hit() and die() to an enemy. height: where on the body the sparks come from, in metres.
+//   hit(point?)   sparks where the shot landed (a world point; default the middle of the body) and a small flinch.
+//   die()         a burst of bits, the body squashes into the floor in steps, then the enemy hides itself. Its vision
+//                 cone (a child named 'visionCone') hides at once. Returns the time it takes, 0.45 s.
+//                 userData.dead turns true at once; userData.gone turns true when it has vanished.
+//   revive()      back to normal, for when a floor is rebuilt.
+// canDie = false (the Watchdog): only hit() is added.
+const DEATH_TIME = 0.45;
+function shootable(root, height, canDie = true) {
+  const prev = root.userData._tick;
+  const centre = new THREE.Vector3();
+  let flinch = 0, dying = -1;
+  const middle = () => root.localToWorld(centre.set(0, height, 0));
+  root.userData.hit = (point) => {
+    if (!root.parent || root.userData.dead) return;
+    burst(root.parent, point ? point.clone() : middle().clone(), 5, 2.5, 0.06, 0.35);
+    flinch = 1;
+  };
+  if (canDie) {
+    root.userData.dead = false;
+    root.userData.gone = false;
+    root.userData.die = () => {
+      if (root.userData.dead) return DEATH_TIME;
+      root.userData.dead = true;
+      dying = 0;
+      root.traverse((o) => { if (o.name === 'visionCone') o.visible = false; });
+      if (root.parent) burst(root.parent, middle().clone(), 14, 4, 0.1, 0.9);
+      return DEATH_TIME;
+    };
+    root.userData.revive = () => {
+      Object.assign(root.userData, { dead: false, gone: false });
+      dying = -1;
+      root.visible = true;
+      root.scale.set(1, 1, 1);
+      root.traverse((o) => { if (o.name === 'visionCone') o.visible = true; });
+    };
+  }
+  animate(root, (dt, t) => {
+    if (dying >= 0) {                                               // squash into the floor in 3 hard steps
+      dying += dt;
+      const k = Math.min(3, Math.floor((dying / DEATH_TIME) * 4));
+      root.scale.set(1 + k * 0.12, [1, 0.6, 0.3, 0.08][k], 1 + k * 0.12);
+      if (dying >= DEATH_TIME) { root.visible = false; root.userData.gone = true; dying = -2; }
+      return;
+    }
+    if (dying === -2) return;
+    if (prev) prev(dt, t);
+    flinch = Math.max(0, flinch - dt * 8);
+    const s = 1 + (flinch > 0.5 ? 0.07 : 0);                       // a one-step "pop" when hit
+    root.scale.set(s, s, s);
+  });
+  return root;
+}
+
+// Muzzle flash: a pixel star.
+const STAR = ['...X....', '...X..X.', 'X..XX.X.', '.XXXXX..', '..XXXXXX', '.XXXXX..', '.X.XX..X', '...X....'];
+let GUN = null;
+function gunParts() {
+  if (GUN) return GUN;
+  const star = pixelTexture(drawCanvas(8, 8, (g) => pixelRows(g, STAR, 0, 0, (c) => (c === 'X' ? H_LANTERN : null))));
+  // The gun's own materials glow a little, so it can always be seen, even far from a lamp.
+  const lit = (c, e) => flat(c, null, { emissive: new THREE.Color(c).multiplyScalar(e) });
+  GUN = {
+    body: lit(PALETTE.stoneMid, 0.35),
+    dark: lit(PALETTE.stoneFar, 0.3),
+    grip: lit(PALETTE.cloth, 0.4),
+    cell: glow(PALETTE.info),
+    sight: glow(PALETTE.lantern),
+    flash: glow(0xffffff, { map: star, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, fog: false, depthWrite: false }),
+    tracer: new THREE.LineBasicMaterial({ color: PALETTE.lantern, transparent: true, opacity: 0.8, fog: false }),
+    plane: new THREE.PlaneGeometry(0.09, 0.09),
+  };
+  return GUN;
+}
+
+// createGun(): a small first-person energy pistol. Add it to the CAMERA (camera.add(gun)); it sits low on the right and
+// points where the camera looks (-z, the camera's forward). Every part stays within 0.36 m of the camera, inside the
+// player's 0.4 m body, so it never pokes through a wall.
+//   fire(hitPoint?)   muzzle flash and its light for 0.06 s, a kick back, and a gold tracer line to hitPoint (a world
+//                     point; without one the tracer runs 25 m straight ahead).
+//   userData.muzzle   an Object3D at the barrel tip, if you need its world position.
+// Hide it with gun.visible = false (for example while a puzzle is open).
+export function createGun() {
+  const P = gunParts();
+  const root = new THREE.Group();
+  root.name = 'gun';
+  const kick = new THREE.Group();
+  kick.position.set(0.11, -0.1, -0.2);                                // low on the right of the view
+  kick.scale.setScalar(0.6);                                        // parts below are in full size, shown at 0.6
+  root.add(kick);
+  const parts = [
+    block(P.body, 0.05, 0.06, 0.15, 0, 0, -0.05, false, false),        // slide
+    block(P.dark, 0.03, 0.03, 0.05, 0, 0.005, -0.15, false, false),    // barrel, tip at -0.175
+    block(P.grip, 0.04, 0.09, 0.045, 0, -0.065, 0.005, false, false),  // grip
+    block(P.dark, 0.035, 0.012, 0.05, 0, -0.035, -0.045, false, false),// trigger guard
+    block(P.cell, 0.052, 0.015, 0.08, 0, 0.012, -0.04, false, false),  // blue energy cell along the side
+    block(P.sight, 0.01, 0.01, 0.01, 0, 0.035, -0.115, false, false),  // gold front sight
+  ];
+  parts[2].rotation.x = 0.25;
+  kick.add(...parts);
+  const muzzle = new THREE.Object3D();
+  muzzle.position.set(0, 0.005, -0.18);
+  kick.add(muzzle);
+  const flashA = mesh(P.plane, P.flash, 0, 0, 0, false, false);
+  const flashB = mesh(P.plane, P.flash, 0, 0, 0, false, false);
+  flashB.rotation.y = Math.PI / 2;
+  flashA.renderOrder = flashB.renderOrder = 5;
+  muzzle.add(flashA, flashB);
+  const light = lamp(PALETTE.lantern, 0, 6);
+  muzzle.add(light);
+  const tracerGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -25)]);
+  const tracer = new THREE.Line(tracerGeo, P.tracer);
+  tracer.frustumCulled = false;
+  tracer.visible = false;
+  root.add(tracer);
+  root.userData.muzzle = muzzle;
+
+  let flashT = 0, recoil = 0;
+  const from = new THREE.Vector3(), to = new THREE.Vector3();
+  const show = (on) => {
+    flashA.visible = flashB.visible = tracer.visible = on;
+    setLamp(light, PALETTE.lantern, on ? 3 : 0);
+  };
+  show(false);
+  root.userData.fire = (hitPoint) => {
+    flashT = 0.06;
+    recoil = 1;
+    flashA.rotation.z = Math.random() * Math.PI;                    // a different star each shot
+    root.updateWorldMatrix(true, true);
+    muzzle.getWorldPosition(from);
+    if (hitPoint) to.copy(hitPoint);
+    else to.set(0, 0, -25).applyMatrix4(root.matrixWorld);
+    root.worldToLocal(from); root.worldToLocal(to);
+    tracerGeo.attributes.position.setXYZ(0, from.x, from.y, from.z);
+    tracerGeo.attributes.position.setXYZ(1, to.x, to.y, to.z);
+    tracerGeo.attributes.position.needsUpdate = true;
+    show(true);
+  };
+  animate(root, (dt) => {
+    if (flashT > 0) { flashT -= dt; if (flashT <= 0) show(false); }
+    recoil = Math.max(0, recoil - dt * 10);
+    kick.position.z = -0.2 + recoil * 0.02;                         // back toward you, then forward again
+    kick.rotation.set(recoil * 0.25, -0.12, 0);                    // the barrel tips up; a slight turn shows its side
   });
   return root;
 }

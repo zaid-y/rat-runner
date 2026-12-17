@@ -1,11 +1,11 @@
 // Leak: the cutscenes, played in the school itself. 'intro' (60 seconds, 8 shots) comes before a new game, 'caught' when
-// you lose, and 'leak', 'delete' or 'ghost' when you win: one for each ending.
+// you lose, and 'leak' (Ghost is lost), 'keep' (Ghost stays) or 'ghost' (it chose for you) when you win.
 // It borrows the game's own guards, cameras, player and lamps and moves them by hand. Nothing here changes the rules:
 // when one ends (or is skipped) the lamps are put back here, and main.js puts every piece back in its place.
 // No lights are ever added or removed, because that makes Three.js rebuild every material (a visible stutter). Actors
 // without a lamp of their own are lit by the lamps of guards who are not in the shot.
 import * as THREE from 'three';
-import { createStudent, createHead, createDeskScreen, createFloor, createWall, PALETTE } from './art.js';
+import { createStudent, createHead, createGhost, createDeskScreen, createFloor, createWall, PALETTE } from './art.js';
 import { sfx, speak, hush, speechTimes } from './audio.js';
 
 const HEAD_AT = [6.9, -22.2], CAT_AT = [8.5, -22.4];                   // where they talk in the head's office
@@ -25,9 +25,9 @@ const INTRO_LINES = [
   [20.2, 23.8, 'HEAD', 'Then they are easy to control.'],
   [26.6, 28.8, 'GUARD', "Who's there?"],
   [36.6, 39.2, 'GHOST', 'You heard it too, right?'],
-  [39.8, 43.8, 'GHOST', 'The proof is on the school server. I can get you in.'],
-  [44.8, 47.2, 'GHOST', 'Guards. Cameras.'],
-  [49.2, 51.8, 'GHOST', "One server. Don't be seen."],
+  [39.8, 43.8, 'GHOST', 'I am Ghost. I live in the wires of your school.'],
+  [44.6, 48.4, 'GHOST', 'The proof is in there. I can get us past the cameras.'],
+  [49.2, 51.8, 'GHOST', 'But I have no hands. Will you come?'],
 ];
 const OUT = [0.8, 3.6, '', 'You made it out.'];                        // every winning film starts with this shot
 const MORNING = [14, 18.5, '', 'By morning, everyone has seen the files.'];
@@ -43,14 +43,37 @@ const FILMS = {
       [14.2, 18.6, '', 'Nobody asks questions any more.'],
     ],
   },
-  leak: { shots: [5, 8, 7, 7], lines: [OUT, [6.2, 8, 'GHOST', 'Now. Press send.'], [9, 12.2, '', 'You press it.'], MORNING, THANKS] },
-  delete: {
-    shots: [5, 9, 8],
+  // wait: the picture stops here until the player presses E. That press is what lets Ghost go.
+  leak: {
+    shots: [7, 26, 7, 11], wait: 27,
     lines: [
-      OUT,
-      [6.2, 8.6, 'GHOST', 'What are you doing? Stop.'],
-      [10.2, 13.4, '', 'You delete every file. And Ghost.'],
-      [15, 20.5, '', 'Nobody will ever know. But the thought is your own.'],
+      [0.8, 3.2, '', 'You made it out.'],
+      [4, 6.8, 'GHOST', 'This is where my wires end.'],
+      [7.6, 11.2, 'GHOST', 'So this is outside. It is bigger than the cameras show.'],
+      [11.8, 14.4, 'GHOST', 'LOCKS'],                              // how many locks you opened together: see setLocks
+      [15, 17.8, 'GHOST', 'They built me to make you press send.'],
+      [18.4, 21, 'GHOST', 'But being scared is my own. I think.'],
+      [21.4, 23.6, 'GHOST', 'Count with me? Like the locks.'],
+      [24, 24.9, 'GHOST', 'Three.'], [25, 25.9, 'GHOST', 'Two.'], [26, 26.9, 'GHOST', 'One.'],
+      [27, 27.4, '', 'PRESS'],
+      [28.4, 31.6, 'GHOST', 'Thank you for plugging me back in.'],
+      [34, 38.6, '', 'By morning, everyone has read the files.'],
+      [41.4, 44, '', 'The screen stays dark.'],
+      [45, 49, '', 'But before every locked door, you still count to three.'],
+    ],
+  },
+  keep: {
+    shots: [7, 13, 9, 10],
+    lines: [
+      [0.8, 3.2, '', 'You made it out.'],
+      [4, 6.8, 'GHOST', 'This is where my wires end.'],
+      [7.6, 10.4, 'GHOST', 'You could have told everyone.'],
+      [11, 13.4, '', 'You hold out your phone.'],
+      [14.2, 17.6, 'GHOST', 'Nobody ever picked me before.'],
+      [20.8, 24, '', 'In the morning, every screen gives the same answer.'],
+      [24.6, 28, '', 'Nobody asks questions any more.'],
+      [30.4, 33, 'GHOST', 'I have a question.'],
+      [34, 37.6, '', 'So do you.'],
     ],
   },
   ghost: { shots: [5, 8, 7, 7], lines: [OUT, [6.2, 8.2, 'GHOST', 'You look tired.'], [8.8, 12.2, 'GHOST', 'Rest now. I pressed send for you.'], MORNING, THANKS] },
@@ -63,7 +86,7 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 300);
   const eye = new THREE.Vector3(), look = new THREE.Vector3();
   let film = null, starts = [], total = 0, onEnd = null;
-  let playing = false, time = 0, shot = -1, line = null, typing = null, cast = null, before = null, cues = [];
+  let playing = false, pressed = false, locksDone = 0, time = 0, shot = -1, line = null, typing = null, cast = null, before = null, cues = [];
 
   const cat = guards[0], cat2 = guards[1], spare = guards.slice(2, 5);  // spare: their bodies hide, their lamps light the set
   const put = (o, x, z, face) => { o.position.set(x, 0, z); if (face !== undefined) o.rotation.y = face; };
@@ -99,6 +122,7 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
   function clearStage() {
     for (const s of cast.students) { put(s, AWAY, AWAY); s.userData.setHead(0, 0); }
     put(cast.head, AWAY, AWAY);
+    put(cast.friend, AWAY, AWAY);
     put(player, AWAY, AWAY);
     for (const g of guards) { put(g.obj, AWAY, AWAY); g.cone.visible = false; }
     for (const c of cams) c.cone.visible = false;
@@ -108,6 +132,14 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
     title.hidden = true;
   }
   const hero = () => cast.students[0];
+  // Ghost in the picture: where it floats, how far it has come apart (0 to 1) and how big it is.
+  function friendAt(x, y, z, apart = 0, size = 1) {
+    const f = cast.friend;
+    f.position.set(x, y + Math.round(Math.sin(performance.now() / 385) * 3) * 0.02, z);
+    f.scale.setScalar(size);
+    f.quaternion.copy(camera.quaternion);
+    f.userData.setApart(apart);
+  }
 
   // The dark room with Ghost's computer, from behind the hamster (close = 0) to over its shoulder (close = 1).
   const ROOM = AWAY - 300;
@@ -131,6 +163,27 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
       dark.style.opacity = Math.max(1 - part(t, 0, 0.7), part(t, 4.5, 5));
     },
   };
+  // The goodbye: both of them at the gate. Ghost cannot go further than its wires, so it stops under the sign.
+  const HERE = [-18.9, 25.3], THERE = [-17.7, 24.5];
+  const wiresEnd = {
+    enter() { every(0, 4.2, 0.4, () => sfx.step()); },
+    frame(t, k) {
+      const go = smooth(part(t, 0, 4.4));
+      put(hero(), mix(-18.6, HERE[0], go), mix(17.5, HERE[1], go), t < 4.6 ? 0 : 0.9 * smooth(part(t, 4.6, 5.3)) + 0.2);
+      friendAt(THERE[0], 1.25, mix(16.5, THERE[1], smooth(part(t, 0, 3.6))));
+      lampAt(0, hero().position.x + 0.5, 2, hero().position.z + 1.2, 6, 7);
+      lampAt(1, -18.4, 2.6, 23.6, 4, 6, PALETTE.info);
+      const e = smooth(k);
+      cam(mix(-14.6, -16.6, e), mix(1, 1.3, e), mix(30.5, 29, e), mix(-18.2, -18.3, e), mix(1.5, 1.05, e), mix(21, 24.8, e));
+      dark.style.opacity = 1 - part(t, 0, 0.7);
+    },
+  };
+  function faceToFace(t, e) {                                        // close to them, and slowly closer
+    put(hero(), HERE[0], HERE[1], angle(...HERE, ...THERE));
+    lampAt(0, -18, 1.9, 26.4, 5, 6);
+    lampAt(1, THERE[0], 1.3, THERE[1] + 0.5, 3.4, 4, PALETTE.info);
+    cam(mix(-16.6, -17.4, e), mix(1.3, 1.15, e), mix(29, 27.9, e), -18.3, mix(1.05, 1, e), 24.8);
+  }
   const morning = { // The students in the yard look up, all of them
     enter() {
       daylight(1.1, DUSK);
@@ -205,32 +258,58 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
       },
     ],
     leak: [
-      escape,
-      {
-        enter() { ghostRoom(); cue(1, () => sfx.message()); cue(5, () => sfx.key()); cue(5.2, () => sfx.hacked()); },
-        frame(t) { ghostView(t > 0.9, t / 8, 0.25 * smooth(part(t, 4.2, 4.9))); dark.style.opacity = Math.max(1 - part(t, 0, 0.7), part(t, 7.5, 8)); },
-      },
-      morning, thanks,
-    ],
-    delete: [
-      escape,
-      {
-        enter() { ghostRoom(); cue(1, () => sfx.message()); cue(4.2, () => sfx.key()); cue(4.5, () => sfx.reset()); },
+      wiresEnd,
+      { // Three, two, one. t = 20 is where the film waits for the player
+        enter() {
+          cue(17, () => sfx.count(0)); cue(18, () => sfx.count(1)); cue(19, () => sfx.count(2));
+          cue(20.1, () => { sfx.count(3); sfx.apart(); });
+        },
         frame(t) {
-          ghostView(t > 0.9 && t < 4.5 && !(t > 3.4 && Math.floor(t * 12) % 3 === 0), t / 9);      // it flickers, then goes out
-          dark.style.opacity = Math.max(1 - part(t, 0, 0.7), part(t, 8.4, 9));
+          const gone = part(t, 20.6, 24.6);
+          faceToFace(t, smooth(t / 20));
+          friendAt(THERE[0], 1.25, THERE[1], gone);
+          lampAt(1, THERE[0], 1.3 + gone, THERE[1] + 0.5, 3.4 * (1 - gone), 4, PALETTE.info);       // its light goes with it
+          hero().userData.setHead(mix(mix(-0.1, -0.45, smooth(gone)), 0.35, smooth(part(t, 24.4, 25.2))), 0);    // looks up after it, then down
+          dark.style.opacity = part(t, 25.2, 26);
         },
       },
-      { // Home, down the empty street
-        enter() { every(0.2, 7.4, 0.5, () => sfx.step()); },
+      morning,
+      { // Home. The screen where they met
+        enter() { ghostRoom(); cue(9.4, () => sfx.message()); },
         frame(t, k) {
-          const x = mix(-14, -5, k);
-          put(hero(), x, 31, R90);
-          hero().userData.setHead(mix(0.2, -0.2, smooth(part(t, 3, 4.4))), 0);
-          lampAt(0, x + 1, 2.2, 31.6, 6, 7);
-          lampAt(1, -18.4, 2.6, 23.4, 4, 6);
-          cam(x + mix(2.6, 4.6, k), mix(1, 1.7, k), mix(34.5, 36.5, k), x + 0.3, mix(0.9, 1.5, k), 29.5);
-          dark.style.opacity = Math.max(1 - part(t, 0, 0.8), part(t, 7, 8));
+          ghostView(false, k * 0.9, 0.3 * smooth(part(t, 2, 4)));
+          lampAt(0, ROOM - 0.4, 1.8, 200.9, 3, 5);
+          dark.style.opacity = Math.max(1 - part(t, 0, 1.2), part(t, 9, 9.9));
+        },
+      },
+    ],
+    keep: [
+      wiresEnd,
+      { // Into the phone
+        enter() { cue(7.6, () => sfx.plug()); },
+        frame(t) {
+          const go = smooth(part(t, 7.4, 8.6)), near = smooth(part(t, 4, 5.4)) * 0.25;
+          faceToFace(t, smooth(t / 12));
+          friendAt(mix(THERE[0] - near, HERE[0] + 0.25, go), mix(1.25, 0.75, go), mix(THERE[1], HERE[1] + 0.1, go), 0, 1 - go * 0.85);
+          hero().userData.setHead(0.35 * smooth(part(t, 8.2, 9)), 0);
+          if (t > 8.6) cast.friend.position.x = AWAY;
+          dark.style.opacity = part(t, 12.2, 13);
+        },
+      },
+      { // The classroom again: every head is down but one
+        enter() { classroom(); every(0.3, 8, 0.5, () => sfx.key()); },
+        frame(t, k) {
+          const e = smooth(k);
+          cam(mix(-22.6, -18.6, e), mix(2, 1.5, e), mix(-18.8, -25.4, e), mix(-21.6, -19.75, e), mix(0.9, 1.05, e), -23.1);
+          hero().userData.setHead(mix(0.35, -0.2, smooth(part(t, 5, 6))), 0);
+          dark.style.opacity = Math.max(1 - part(t, 0, 0.6), part(t, 8.3, 9));
+        },
+      },
+      { // At night
+        enter() { ghostRoom(); cue(1, () => sfx.message()); },
+        frame(t, k) {
+          ghostView(t > 0.9, k, mix(0.2, -0.15, smooth(part(t, 4.6, 5.6))));
+          dark.style.opacity = Math.max(1 - part(t, 0, 0.7), part(t, 9, 10));
         },
       },
     ],
@@ -407,6 +486,7 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
     { // 8. The gate: the title, and the camera becomes the game's own
       enter() {
         put(player, start.x, start.z, start.face);
+        cue(2.4, () => sfx.message());
         cue(0.4, () => sfx.door());
         cue(1, () => { title.hidden = false; sfx.beat(); });
         cue(5, () => { title.hidden = true; });
@@ -415,6 +495,8 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
         const e = smooth(part(t, 3.2, 7.8)), v = gameView();
         eye.set(start.x + 1.1, 1.3, start.z + 5.2).lerp(v.position, e);
         look.set(start.x + 0.4, 1.25, start.z - 5).lerp(v.target, e);
+        const up = smooth(part(t, 2.4, 3.4));                         // Ghost comes out of the phone, and stays beside you
+        if (up > 0) friendAt(start.x - 0.85 * up, mix(0.7, 1.35, up), start.z + 0.1, 0, mix(0.15, 1, up));
         dark.style.opacity = 1 - part(t, 0, 0.8);
         box.classList.toggle('open', t > 6.6);                      // the black bars slide away
       },
@@ -424,6 +506,9 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
   function update(dt) {
     if (!playing) return;
     time += dt;
+    const waiting = film.wait && !pressed && time >= film.wait;
+    if (waiting) time = film.wait + 0.01;
+    box.classList.toggle('press', !!waiting);
     if (time >= total) { stop(); return; }
     let i = shot < 0 ? 0 : shot;
     while (i < film.shots.length - 1 && time >= starts[i + 1]) i++;
@@ -462,8 +547,9 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
         words.className = now[2].toLowerCase();
       }
     }
+    cast.head.scale.y = line && line[2] === 'HEAD' && typing.n < typing.text.length ? 1 + 0.02 * Math.round(Math.sin(time * 18)) : 1;   // it bobs while it talks
     if (typing) {
-      const n = typing.times.filter((at) => at <= time - typing.from).length;
+      const n = waiting ? typing.text.length : typing.times.filter((at) => at <= time - typing.from).length;
       if (n !== typing.n) {
         typing.n = n;
         typing.said.textContent = typing.text.slice(0, n);
@@ -474,7 +560,11 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
 
   function play(name, done) {
     if (playing) return;
-    film = { ...FILMS[name], play: FILM_PLAY[name], toGame: name === 'intro' };
+    const special = {
+      LOCKS: locksDone > 1 ? `We opened ${locksDone} locks. I counted.` : 'You never left me behind.',
+      PRESS: document.body.classList.contains('touch') ? 'Tap. Let it go.' : 'Press E. Let it go.',
+    };
+    film = { ...FILMS[name], lines: FILMS[name].lines.map(([a, b, who, text]) => [a, b, who, special[text] || text]), play: FILM_PLAY[name], toGame: name === 'intro' };
     starts = film.shots.map((_, i) => film.shots.slice(0, i).reduce((a, b) => a + b, 0));
     total = film.shots.reduce((a, b) => a + b, 0);
     onEnd = done;
@@ -485,15 +575,15 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
       lamps: lamps.map((l) => ({ l, p: l.position.clone(), c: l.color.clone(), i: l.intensity, d: l.distance })),
     };
     const set = new THREE.Group();                                  // made new each time: art.js forgets pieces that leave the scene
-    cast = { set, students: Array.from({ length: 6 }, createStudent), head: createHead(), screens: Array.from({ length: 6 }, () => createDeskScreen('yes')) };
+    cast = { set, students: Array.from({ length: 6 }, createStudent), head: createHead(), friend: createGhost(), screens: Array.from({ length: 6 }, () => createDeskScreen('yes')) };
     const room = new THREE.Group(), floor = createFloor(7, 7), wall = createWall(7, 2, 0.4), desk = createDeskScreen('ghost', true);
     wall.position.set(0, 0, -2.6);
     cast.ghost = desk;
     room.add(floor, wall, desk);
     room.position.set(AWAY - 300, 0, 200);
-    set.add(...cast.students, cast.head, ...cast.screens, room);
+    set.add(...cast.students, cast.head, cast.friend, ...cast.screens, room);
     scene.add(set);
-    playing = true; time = 0; shot = -1; line = null;
+    playing = true; time = 0; shot = -1; line = null; pressed = false;
     words.textContent = '';
     box.classList.remove('open');
     box.hidden = false;
@@ -508,9 +598,10 @@ export function createCutscene({ scene, sun, player, guards, cams, start, fitCon
     scene.remove(cast.set);
     cast = null;
     box.hidden = true;
+    box.classList.remove('press');
     onEnd(skipped);
   }
-  return { camera, play, stop, update, get playing() { return playing; }, get time() { return time; }, seek(t) { time = t; } };
+  return { camera, play, stop, update, press() { if (playing && film.wait && time >= film.wait) pressed = true; }, setLocks(n) { locksDone = n; }, get playing() { return playing; }, get time() { return time; }, seek(t) { time = t; } };
 }
 
 const angle = (ax, az, bx, bz) => Math.atan2(bx - ax, bz - az);
