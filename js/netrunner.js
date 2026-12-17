@@ -447,7 +447,7 @@ export function createNetrunner() {
   // Floor marks toward the next goal, while your head is clear (full clarity only). Never on floor 2, where finding
   // the real gear among the traps is the whole point.
   function drawTrail() {
-    const goal = S.gears.find((g) => !g.got && !(g.cage && g.cageBox)) || (S.file && !S.file.taken ? S.file : S.hole);
+    const goal = nextGoal();
     const show = S.clarity >= 3 && goal && !(S.traps.length && goal !== S.hole);
     let k = 0;
     if (show) {
@@ -459,6 +459,7 @@ export function createNetrunner() {
   }
 
   const near = (o, r = NR.useReach) => o && dist(S.x, S.z, o.x, o.z) < r;
+  const nextGoal = () => S.gears.find((g) => !g.got && !(g.cage && g.cageBox)) || (S.file && !S.file.taken ? S.file : S.hole);
   const gearsLeft = () => S.gears.filter((g) => !g.got).length;
 
   // ---------------------------------------------------------------- public
@@ -503,6 +504,13 @@ export function createNetrunner() {
         return { type: 'bowl' };
       }
       return null;
+    },
+    // Test mode (?god in the address): nothing hurts you, and skip() puts you on the next goal, with the hole unlocked.
+    setGod(on) { S.god = on; },
+    skip() {
+      const goal = nextGoal();
+      if (goal === S.hole && S.hole.ready && !S.hole.open) openHole();
+      S.x = goal.x; S.z = goal.z;
     },
     leftNode() {},
     nodeHacked() { openHole(); },
@@ -579,6 +587,10 @@ export function createNetrunner() {
         updatePickups(ev);
         updateDog(dt, ev);
         S.danger = Math.min(1, S.danger);
+        if (S.god) {
+          S.danger = S.stun = 0;
+          for (let i = ev.length - 1; i >= 0; i--) if (ev[i].type === 'lose') ev.splice(i, 1);
+        }
         if (S.danger >= 1) ev.push({ type: 'lose', why: 'danger' });            // check before it starts to drop again
         else if (!S.seen) S.danger = Math.max(0, S.danger - NR.dangerDecay * dt);
         if (S.hole.open && dist(S.x, S.z, S.hole.x, S.hole.z) < NR.holeReach) ev.push({ type: 'win' });

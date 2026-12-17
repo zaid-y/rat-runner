@@ -305,6 +305,8 @@ function start() {
       if (e.code === 'Digit2' || e.code === 'Numpad2') chooseEnding('delete');
     } else if (G.mode === 'play') {
       if (e.code === 'KeyP' || (e.code === 'Escape' && !G.hack)) pauseGame();
+      else if (TESTING && e.code === 'KeyG') setGod(!G.god);
+      else if (TESTING && e.code === 'KeyN') skipAhead();
       else if (G.hack) {
         if (MOVE_CURSOR[e.code]) moveCursor(...MOVE_CURSOR[e.code]);
         else if (go) tryCell(G.hack.cursor);
@@ -377,6 +379,24 @@ function start() {
   onClick('btnAgain', () => beginGame(false));
   onClick('btnLeak', () => chooseEnding('leak'));
   onClick('btnDelete', () => chooseEnding('delete'));
+
+  // Test mode: add ?god to the address. Guards still see you, but nothing can catch or hurt you. G turns it off and on,
+  // N jumps to the next goal. Players never see any of this without ?god.
+  const TESTING = new URLSearchParams(location.search).has('god');
+  function setGod(on) {
+    G.god = on;
+    nr.setGod(on);
+    $('btnGod').textContent = `God mode: ${on ? 'on' : 'off'} (G)`;
+  }
+  function skipAhead() {
+    if (G.mode !== 'play' || G.hack) return;
+    if (G.inNet) { nr.skip(); return; }
+    const t = terminals.find((o) => !o.done);
+    Object.assign(P, t ? { x: t.sx, z: t.sz } : { x: exit.x, z: exit.z }, { vx: 0, vz: 0 });
+    camTarget.set(P.x, 0, P.z);
+  }
+  onClick('btnGod', () => setGod(!G.god));
+  onClick('btnSkip', skipAhead);
 
   let chatQueue = [], chatT = 0;
   const say = (who, text, cls = '') => chatQueue.push({ who, text, cls });
@@ -939,6 +959,7 @@ function start() {
       if (G.seenT <= 0) { sfx.seen(G.alert); G.seenT = 0.18; }
       if (!G.warned) { G.warned = true; sayNow('GHOST', 'They can see you! Get behind a wall before the bar fills.'); }
     }
+    if (G.god) G.alert = 0;
     if (G.alert >= 1) { caught(); return; }
 
     if (onPad()) { escaped(); return; }                                // out of the gate with the files
@@ -1132,6 +1153,8 @@ function start() {
   }
 
   resetLevel();
+  setGod(TESTING);
+  $('god').hidden = !TESTING;
   showScreen('menu');
   $('btnNew').disabled = false;
   $('btnNew').textContent = 'New Game';

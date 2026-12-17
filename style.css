@@ -331,6 +331,22 @@ body.touch #hack .keys {
   pointer-events: auto;
 }
 
+/* Only with ?god in the address: buttons for testing. */
+#god {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: auto;
+}
+
+#god[hidden] { display: none; }
+#god button { padding: 4px 8px; font-size: 12px; }
+body.touch #god { bottom: 262px; }
+@media (max-width: 720px) { #god { bottom: 100px; } }
+
 body.touch #btnPause { padding: 9px 16px; }
 body.net canvas { cursor: crosshair; }
 
