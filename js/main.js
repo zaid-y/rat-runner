@@ -1381,7 +1381,7 @@ function start() {
     const [area] = LEVEL.areas.find(([, x1, x2, z1, z2]) => P.x >= x1 && P.x <= x2 && P.z >= z1 && P.z <= z2);
     $('files').textContent = area;
     const lost = !withYou(), lock = locks().find((d) => d.after < 0 || dist(P.x, P.z, ...d.stand) < 6);
-    showQuest(lost ? 'plug Ghost into the socket in the lab' : lock ? `open the ${lock.after < 0 ? 'gate' : 'lock'} together with Ghost` : TEXT.goal[G.files][isUp() ? 1 : 0], guideLeft);
+    showQuest(lost ? 'plug Ghost into the socket in the lab' : lock ? `open the ${lock.after < 0 ? 'gate' : 'lock'} together with Ghost` : TEXT.goal[G.files][isUp() ? 1 : 0], questLeft);
     showStamina();
     const aim = G.job || G.sync ? null : trickTarget();
     showGhost(!aim ? '' : G.rest > 0 ? 'Resting' : `${isTouch() ? 'Tap me' : 'Q'}: ${aim.cone ? 'Cover the camera' : aim.label}`, G.job ? 1 : G.rest / GHOST.rest, !lost);
@@ -1429,7 +1429,7 @@ function start() {
     placeCamera();
   }
 
-  // ---------------------------------------------------------------- quest list and guide line
+  // ---------------------------------------------------------------- quest list and distance
   let questShown = '';
   function showQuest(now, metres = Infinity) {                     // now: one short line, metres: how far it still is
     const line = now[0].toUpperCase() + now.slice(1), far = metres < Infinity ? `${Math.round(metres)} m` : '';
@@ -1446,47 +1446,28 @@ function start() {
     }));
   }
 
-  // Gold marks on the floor, like the trail in Netrunner, but along the way you can really walk.
-  const GUIDE = { marks: 12, first: 1.3, gap: 1 };
-  const guideMat = new THREE.MeshBasicMaterial({ color: PALETTE.lantern, transparent: true, opacity: 0.8, depthWrite: false, fog: false });
-  const guideGeo = new THREE.PlaneGeometry(0.3, 0.3).rotateX(-Math.PI / 2);
-  const guide = new THREE.Group();
-  for (let i = 0; i < GUIDE.marks; i++) guide.add(new THREE.Mesh(guideGeo, guideMat));
-  scene.add(guide);
-  let guideLeft = Infinity;                                        // metres to walk on this floor
-  function guideStops() {                                          // the points the line goes through
+  let questLeft = Infinity;                                        // metres to walk on this floor
+  function questStops() {                                          // the points the route goes through
     if (!withYou()) return [{ x: socket.sx, z: socket.sz }];
     const shut = locks().map((d) => ({ d, x: d.stand[0], z: d.stand[1], far: world.pathLength(P.x, P.z, ...d.stand) })).sort((a, b) => a.far - b.far)[0];
-    if (shut && shut.far < Infinity) return shut.d.after < 0 ? [shut] : [...guideVia(), shut];
+    if (shut && shut.far < Infinity) return shut.d.after < 0 ? [shut] : [...questVia(), shut];
     const t = terminals[G.files], to = t ? { x: t.sx, z: t.sz } : exit;
     if (isUp(to.z) !== isUp()) {                                   // the goal is on the other floor: the nearest stairs that are open
       const ways = stairs.filter((s) => isUp(s.sz) === isUp()).map((s) => ({ x: s.sx, z: s.sz, far: world.pathLength(P.x, P.z, s.sx, s.sz) }));
       ways.sort((a, b) => a.far - b.far);
-      return ways.length && ways[0].far < Infinity ? [...guideVia(), ways[0]] : [];
+      return ways.length && ways[0].far < Infinity ? [...questVia(), ways[0]] : [];
     }
-    return [...guideVia(), to];
+    return [...questVia(), to];
   }
-  const guideVia = () => {                                         // only the points you have not passed yet
+  const questVia = () => {                                         // only the points you have not passed yet
     const list = (LEVEL.guide[G.files] || []);
     return isUp() ? [] : list.filter((v) => !v.past(P.x, P.z));
   };
-  function updateGuide() {
-    const stops = guideStops(), marks = guide.children;
-    let x = P.x, z = P.z, k = 0, next = GUIDE.first, gone = 0, left = 0;
+  function updateQuestDistance() {
+    const stops = questStops();
+    let x = P.x, z = P.z, left = 0;
     for (const s of stops) { left += world.pathLength(x, z, s.x, s.z); x = s.x; z = s.z; }
-    guideLeft = stops.length ? left : Infinity;
-    x = P.x; z = P.z;
-    for (let i = 0, n = 0; i < stops.length && k < marks.length && n < 30; n++) {
-      const s = stops[i], p = world.nextPoint(x, z, s.x, s.z), d = Math.hypot(p.x - x, p.z - z);
-      for (; next <= gone + d && k < marks.length; next += GUIDE.gap, k++) {
-        const f = (next - gone) / d;
-        marks[k].position.set(x + (p.x - x) * f, 0.05, z + (p.z - z) * f);
-      }
-      gone += d; x = p.x; z = p.z;
-      if (d < 0.05 || Math.hypot(s.x - x, s.z - z) < 0.6) i++;     // there: on to the next point
-    }
-    marks.forEach((m, i) => { m.visible = i < k; });
-    guideMat.opacity = Math.floor(G.time * 3) % 2 ? 0.9 : 0.5;     // blinks in steps, as in Netrunner
+    questLeft = stops.length ? left : Infinity;
   }
 
   // ---------------------------------------------------------------- one Netrunner step (Leak waits meanwhile)
@@ -1612,7 +1593,7 @@ function start() {
         document.body.classList.add('still');
         return;
       }
-      guide.visible = friend.obj.visible = false;
+      friend.obj.visible = false;
       cutscene.update(Math.min(0.2, (now - drawn) / 1000));
       drawn = now;
       updateArt(now / 1000);
@@ -1623,7 +1604,7 @@ function start() {
     }
     if (G.mode === 'cutscene') {                                      // its own clock: 60 seconds also on a slow computer
       placeCamera();
-      guide.visible = friend.obj.visible = false;
+      friend.obj.visible = false;
       cutscene.update(cutDt);
       updateArt(now / 1000);
       showFronts(cutscene.playing ? cutscene.camera : camera);
@@ -1637,7 +1618,7 @@ function start() {
       if (G.inNet) updateNetHud();
     } else if (G.mode === 'play') {
       updateGame(dt);
-      updateGuide();
+      updateQuestDistance();
       updateHud();
     }
     if (G.inNet) {                                                    // inside the terminal: draw the maze instead
@@ -1652,7 +1633,6 @@ function start() {
       d.obj.position.y -= dt * 2.5;
       if (d.obj.position.y < -d.h - 0.1) d.obj.visible = false;
     }
-    guide.visible = G.mode === 'play' || G.mode === 'pause';
     syncObjects();
     updateCamera(dt);
     friend.obj.visible = withYou();
