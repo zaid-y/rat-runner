@@ -45,6 +45,64 @@ canvas.dragging {
   pointer-events: none;
 }
 
+/* Hits inside the network, under the text. Hard steps, no smooth fades. Set by screenFx() in js/main.js. */
+#fx {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+#fx.hurt {
+  --to: top;
+  background: linear-gradient(to var(--to), transparent 82%, rgba(192, 88, 74, 0.35) 82% 89%, rgba(192, 88, 74, 0.65) 89% 95%, #c0584a 95%);
+  animation: fxfade 0.35s steps(3);
+}
+
+#fx.right { --to: right; }
+#fx.bottom { --to: bottom; }
+#fx.left { --to: left; }
+
+@keyframes fxfade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* The Watchdog wakes: a red frame, twice. */
+#fx.pulse {
+  box-shadow: inset 0 0 0 2.5vmin #c0584a, inset 0 0 0 6vmin rgba(192, 88, 74, 0.5), inset 0 0 0 10vmin rgba(192, 88, 74, 0.25);
+  animation: fxfade 0.5s steps(3) 2;
+}
+
+#fx.glitch {
+  background:
+    linear-gradient(#823b32 0 0) 0 12% / 70% 18px no-repeat,
+    linear-gradient(#090a0d 0 0) 100% 31% / 55% 34px no-repeat,
+    linear-gradient(#c0584a 0 0) 20% 47% / 40% 8px no-repeat,
+    linear-gradient(#697fa4 0 0) 90% 58% / 30% 8px no-repeat,
+    linear-gradient(#090a0d 0 0) 0 83% / 80% 24px no-repeat,
+    rgba(130, 59, 50, 0.3);
+  animation: fxglitch 0.4s steps(1);
+}
+
+#fx.lost {
+  background-color: rgba(130, 59, 50, 0.6);
+  animation: fxglitch 0.5s steps(1), fxlost 0.5s steps(4) forwards;
+}
+
+/* Only the bars jump. The red over the whole screen stays steady, so it never strobes. */
+@keyframes fxglitch {
+  0% { opacity: 1; }
+  25% { opacity: 1; background-position: 80% 22%, 0 64%, 90% 36%, 10% 8%, 100% 71%, 0 0; }
+  50% { opacity: 1; background-position: 30% 74%, 60% 15%, 0 52%, 60% 91%, 20% 40%, 0 0; }
+  75% { opacity: 1; background-position: 100% 5%, 10% 88%, 50% 66%, 0 27%, 70% 55%, 0 0; }
+  100% { opacity: 0; }
+}
+
+@keyframes fxlost {
+  0%, 50% { opacity: 1; box-shadow: inset 0 0 0 0 #090a0d; }          /* then the dark closes in */
+  to { opacity: 1; box-shadow: inset 0 0 0 50vmax #090a0d; }
+}
+
 /* Detection: a thin flat bar at the bottom centre. */
 #meter {
   position: absolute;
@@ -164,6 +222,11 @@ canvas.dragging {
   text-align: center;
   font-size: 17px;
   color: #d1b488;
+}
+
+#prompt, #sneak {                       /* a dark strip, so it can be read on the bright cheese floor */
+  padding: 1px 8px;
+  background: rgba(9, 10, 13, 0.88);
 }
 
 #prompt:empty {

@@ -18,8 +18,9 @@
 //   createGuard()              cat in a police uniform, 0.84 x 1.8 x 0.38, walks on two legs, small lantern light.
 //   createSecurityCam()        a pole, base radius 0.3, camera head 2.55 high. The lens looks +z and tilts down.
 //                              The pole is round, so rotate the WHOLE group to sweep. (userData.head = the head only.)
-//   createVisionCone(r, deg)   a flat, see-through slice on the floor (y 0.03) in one flat colour. Its tip is at the
+//   createVisionCone(r, deg, cover) a flat, see-through slice on the floor (y 0.03) in one flat colour. Its tip is at the
 //                              origin and it opens toward +z. Add it as a child of a guard or camera.
+//                              cover: how solid it is while calm (more on a bright floor).
 //                              userData.setAlert(0..1): gold -> dark red. userData.setRange(r).
 //                              userData.setReach(distances): cuts each ray short where it meets a wall. Ray i of n
 //                              is at local angle userData.rayAngle(i, n); see CONE_RAYS below createVisionCone.
@@ -40,7 +41,11 @@
 //   LIGHT                      the light steps and lamp strengths, in case the dark needs tuning.
 //
 // THE 6 MAZE FLOORS (the Netrunner part). Same rules: origin on the floor, front +z, sizes in metres.
-//   createRoundFloor(r)        stone disc, top at y 0, with a low 0.6-high stone edge. userData.walkRadius = r - 0.5.
+//   createRoundFloor(r)        cheese disc, top at y 0, with a low 0.6-high edge. userData.walkRadius = r - 0.5.
+//   createStageBlock(kind, w, h, d, i) pillar with cables and switch boxes, container, plaster, brick or wood.
+//   Scenery: createStageWall(len, picture) wooden panel 2.6 high with its frame on the back,
+//                              createPublishButton() round podium radius 2.3, createPit() radius 1.3 (rim to 1.5),
+//                              createCheese() 0.7 wide, createStageCeiling(r, signs, turn) pipes, cables, 4 lamps and exit signs, at 4.4.
 //   createGear(n)              floating numbered gear, 0.9 across, centre 1 m up, spins. userData.n, setFake(bool):
 //                              a fake gear's gold flickers, the only tell on floor 2.
 //   createHole()               pit radius 1.2 (rim to 1.55) with an iron lid. setOpen(bool): lid slides away, blue
@@ -55,7 +60,13 @@
 //   createPowerBox()           0.8 x 1.6 x 0.5 cabinet, bolt panel at the front. setCharge(0..1): 1 = ready, the bars
 //                              show the recharge. zap(radius): a blue ring sweeps out over 0.4 s.
 //   createTurret()             cowboy dog with two guns, 1.8 tall. The laser comes from his red eye. setLaser(metres, 0 = off),
-//                              setCharge(0..1): laser blinks faster while he watches you, fire(): both guns flash.
+//                              setCharge(0..1): laser blinks faster while he watches you, fire(metres): both guns flash
+//                              and two bullet streaks fly that far.
+//   createSparks()             flying pixels for every burst. Put one in the scene at 0,0,0. burst(x, y, z, options).
+//   createArcs()               lightning. Put one in the scene at 0,0,0. strike([[from, to], ...]) with Vector3 pairs.
+//   createStreaks()            blue lines rushing up past you. Add it to the camera. rush(seconds).
+//   createShockRing(colour)    a ring that sweeps out over the floor. sweep(radius, seconds).
+//   createFlare(x, y, z, size) a red star for glowing eyes. flash(). createAlertMark(): a "!" to hang over a head.
 //   createCage()               bars radius 0.8, 2.3 high, around a gear placed at the same spot. setOpen(bool): the
 //                              bars lift away. userData.innerRadius = 0.75.
 //   createScreen(w = 2)        folding screen w wide, 2 high. userData.size = { w, h, d } for cover and collisions.
@@ -94,6 +105,7 @@ export const PALETTE = {
   danger: 0x823b32,
   info: 0x697fa4,                                       // energy, safe, information
   cloth: 0x252f39,                                      // dark clothes
+  cheese: 0xb08a3a, rind: 0xa8752a,                     // only the maze floors
 };
 export const PIXEL_HEIGHT = 270;
 
@@ -524,7 +536,7 @@ const C_CALM = new THREE.Color(PALETTE.lantern);
 //   direction (sin angle, cos angle), the same convention as main.js.
 export const CONE_RAYS = 32;
 
-export function createVisionCone(range = 8, angleDeg = 60) {
+export function createVisionCone(range = 8, angleDeg = 60, cover = 0.18) {
   const root = new THREE.Group();
   root.name = 'visionCone';
   const holder = new THREE.Group();
@@ -603,7 +615,7 @@ export function createVisionCone(range = 8, angleDeg = 60) {
     t = clamp01(t);
     fillMat.color.copy(C_CALM).lerp(C_DANGER, t);
     edgeMat.color.copy(fillMat.color);
-    fillMat.opacity = 0.18 + 0.32 * t;               // dark red needs more cover to read on black
+    fillMat.opacity = cover + (0.5 - cover) * t;               // dark red needs more cover to read on black
     edgeMat.opacity = 0.7 + 0.3 * t;
   };
   root.userData.setRange(range);
@@ -748,6 +760,9 @@ function pixelRows(g, rows, x, y, colourOf) {
 const H_LANTERN = hex(PALETTE.lantern), H_DANGER = hex(PALETTE.danger), H_INFO = hex(PALETTE.info), H_BG = hex(PALETTE.bg2);
 const CHEVRON = ['................', '................', '...XX......XX...', '....XX....XX....', '.....XX..XX.....',
   '......XXXX......', '.......XX.......', '................'];
+const MUZZLE = ['.....o.....', '.o...o...o.', '..oo.w.oo..', '..owwwwwo..', '...wwwww...', 'ooowwwwwooo', '...wwwww...', '..owwwwwo..',
+  '..oo.w.oo..', '.o...o...o.', '.....o.....'];
+const MARK = ['.kkk.', 'kRRRk', 'kRRRk', 'kRRRk', 'kRRRk', 'kRRRk', '.kRk.', '.kkk.', 'kRRRk', 'kRRRk', '.kkk.'];
 const BOLT = ['....XXX.', '...XXX..', '..XXX...', '.XXXXXX.', '...XXX..', '..XXX...', '.XXX....', '.XX.....'];
 
 const MAZE_TEX = {
@@ -755,11 +770,20 @@ const MAZE_TEX = {
   chevron: drawCanvas(16, 16, (g) => {
     g.fillStyle = H_BG; g.fillRect(0, 0, 16, 16);
     g.fillStyle = hex(PALETTE.gap); g.fillRect(0, 15, 16, 1);
-    pixelRows(g, [...CHEVRON].reverse(), 0, 4, (c) => (c === 'X' ? H_INFO : null));
+    pixelRows(g, CHEVRON, 0, 4, (c) => (c === 'X' ? H_INFO : null));
   }),
   bolt: pixelTexture(drawCanvas(10, 10, (g) => {
     g.fillStyle = H_BG; g.fillRect(0, 0, 10, 10);
     pixelRows(g, BOLT, 1, 1, (c) => (c === 'X' ? '#ffffff' : null));
+  })),
+  muzzle: pixelTexture(drawCanvas(11, 11, (g) => {
+    pixelRows(g, MUZZLE, 0, 0, (c) => (c === 'w' ? '#ffffff' : c === 'o' ? H_LANTERN : null));
+  })),
+  flare: pixelTexture(drawCanvas(11, 11, (g) => {
+    pixelRows(g, MUZZLE, 0, 0, (c) => (c === 'w' ? '#ffffff' : c === 'o' ? '#c0584a' : null));
+  })),
+  mark: pixelTexture(drawCanvas(5, 11, (g) => {                      // the same red as the "!" over the school guards
+    pixelRows(g, MARK, 0, 0, (c) => (c === 'R' ? '#c0584a' : c === 'k' ? H_BG : null));
   })),
   flame: [0, 1].map(() => pixelTexture(drawCanvas(16, 32, (g) => {   // two pictures, swapped to make it flicker
     for (let x = 0; x < 16; x++) {
@@ -799,6 +823,9 @@ const MAZE_MAT = {
   hint: glow(PALETTE.lantern, { transparent: true, opacity: 0.6, depthWrite: false }),
   pupil: glow(PALETTE.bg),
   white: glow(0xffffff),
+  muzzle: new THREE.SpriteMaterial({ map: MAZE_TEX.muzzle, alphaTest: 0.5 }),
+  flare: new THREE.SpriteMaterial({ map: MAZE_TEX.flare, alphaTest: 0.5 }),
+  mark: new THREE.SpriteMaterial({ map: MAZE_TEX.mark, alphaTest: 0.5 }),
 };
 
 function updateMazeShared(time) {
@@ -830,41 +857,255 @@ function digitMaterial(n) {
 export function createRoundFloor(radius = 14) {
   const root = new THREE.Group();
   root.name = 'roundFloor';
-  if (!floorImage) floorImage = stoneCanvas(32, 16, 12, 20, ['#444246', '#403e42', '#47454a'], hex(PALETTE.gap));
-  const topTex = pixelTexture(floorImage, true);
-  topTex.repeat.set(radius, radius);                               // 2 x 2 m per picture, like createFloor
-  const sideTex = pixelTexture(TEX.stone.image, true);
-  sideTex.repeat.set((Math.PI * 2 * radius) / WALL_TILE, 0.6 / WALL_TILE);
+  if (!cheeseImage) cheeseImage = cheeseCanvas();
+  const topTex = pixelTexture(cheeseImage, true);
+  topTex.repeat.set(radius / 2, radius / 2);                       // 4 x 4 m per picture
   const slab = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.97, 0.6, 48),
-    [flat(0xffffff, sideTex), flat(0xffffff, topTex), MAT.floorSide]);
+    [STAGE_MAT.rind, flat(0xffffff, topTex), MAT.floorSide]);
   slab.position.y = -0.3;
   slab.receiveShadow = true;
   root.add(slab);
 
-  // A low stone edge of separate blocks, 0.6 high, just inside the radius, so the drop is clear.
+  // A low cheese edge, 0.6 high, just inside the radius, so the drop is clear.
   const count = Math.max(12, Math.floor((Math.PI * 2 * radius) / 1.1));
-  const rim = new THREE.InstancedMesh(GEO.box, MAT.stone, count);
+  const rim = new THREE.InstancedMesh(GEO.box, STAGE_MAT.rind, count);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2, r = radius - 0.25, len = (Math.PI * 2 * r) / count - 0.08;
+    const a = (i / count) * Math.PI * 2, r = radius - 0.25, len = (Math.PI * 2 * r) / count + 0.04;
     p.set(Math.sin(a) * r, 0.3, Math.cos(a) * r);
     q.setFromAxisAngle(up, a);
-    s.set(len, 0.5 + (i % 3) * 0.05, 0.4);
+    s.set(len, 0.55, 0.4);
     rim.setMatrixAt(i, m.compose(p, q, s));
   }
   rim.castShadow = rim.receiveShadow = true;
   root.add(rim);
 
   // A few shallow dents, a nod to the Swiss cheese on the plan board. Not holes: they stay walkable.
-  const dents = new THREE.InstancedMesh(MAZE_GEO.disc, MAT.stoneFar, 10);
+  const dents = new THREE.InstancedMesh(MAZE_GEO.disc, STAGE_MAT.dent, 10);
   for (let i = 0; i < 10; i++) {
-    const a = rand() * Math.PI * 2, r = radius * (0.25 + rand() * 0.6), size = 0.3 + rand() * 0.5;
+    const a = rand() * Math.PI * 2, r = radius * (0.25 + rand() * 0.6), size = 0.45 + rand() * 0.75;
     dents.setMatrixAt(i, m.compose(p.set(Math.sin(a) * r, 0.012, Math.cos(a) * r), q.identity(), s.set(size, 1, size)));
   }
   dents.receiveShadow = true;
   root.add(dents);
   root.userData.radius = radius;
   root.userData.walkRadius = radius - 0.5;                         // inside the stone edge
+  return root;
+}
+
+// ---------------------------------------------------------------- what the maze floors are made of (dusty cheese, pillars, cables)
+
+let cheeseImage = null;                                // drawn the first time a maze floor is built
+function cheeseCanvas() {                              // 64 pixels = 4 m. Flat patches that wrap round the edges, no grid
+  return drawCanvas(64, 64, (g) => {
+    g.fillStyle = hex(PALETTE.cheese); g.fillRect(0, 0, 64, 64);
+    for (let i = 0; i < 34; i++) {
+      const w = 5 + Math.floor(rand() * 12), h = 3 + Math.floor(rand() * 6), x = Math.floor(rand() * 64), y = Math.floor(rand() * 64);
+      g.fillStyle = ['#a88337', '#b8933f', '#ab8536'][i % 3];
+      for (const ox of [0, -64]) for (const oy of [0, -64]) { g.fillRect(x + ox + 1, y + oy, w - 2, h); g.fillRect(x + ox, y + oy + 1, w, h - 2); }
+    }
+  });
+}
+// The painted front of a stage panel, 16 pixels to a metre. Three pictures: lines of writing, a gold disc, a blue disc.
+const signTex = [0, 1, 2].map((kind) => pixelTexture(drawCanvas(64, 42, (g) => {
+  g.fillStyle = '#c4b38c'; g.fillRect(0, 0, 64, 42);
+  g.fillStyle = '#3f5f86'; g.fillRect(0, 0, 64, 4); g.fillRect(0, 36, 64, 6);
+  if (kind === 0) { for (const [y, w] of [[10, 44], [16, 34], [22, 48], [28, 26]]) g.fillRect(8, y, w, 3); return; }
+  for (let y = -11; y <= 11; y++) {
+    const half = Math.floor(Math.sqrt(126 - y * y));
+    g.fillStyle = kind === 1 ? '#a8752a' : '#3f5f86'; g.fillRect(32 - half, 20 + y, half * 2, 1);
+  }
+  g.fillStyle = '#c4b38c';
+  for (let x = 0; x < 11; x++) g.fillRect(28 + x, 20 - Math.floor((10 - x) * 0.7), 1, 2 * Math.floor((10 - x) * 0.7) + 1);   // a play sign
+})));
+const plankTex = pixelTexture(drawCanvas(64, 42, (g) => {
+  for (let x = 0; x < 64; x += 8) { g.fillStyle = (x / 8) % 3 ? '#8a5c31' : '#96673a'; g.fillRect(x, 0, 7, 42); g.fillStyle = '#4f3218'; g.fillRect(x + 7, 0, 1, 42); }
+}));
+const exitTex = pixelTexture(iconCanvas(24, 9, hex(PALETTE.info), '#0e0f13', ['...X...', '...X...', '.X.X.X.', '..XXX..', '...X...']));
+const ribTex = pixelTexture(drawCanvas(32, 32, (g) => {              // ribbed ceiling, 2 m per picture
+  g.fillStyle = '#3a302c'; g.fillRect(0, 0, 32, 32);
+  g.fillStyle = '#2e2622'; g.fillRect(0, 0, 32, 2);
+  for (let x = 0; x < 32; x += 4) g.fillRect(x, 0, 1, 32);
+}), true);
+ribTex.repeat.set(14, 14);
+const ribbed = (light, dark) => flat(0xffffff, pixelTexture(drawCanvas(32, 32, (g) => {      // container sides, 2 m per picture
+  g.fillStyle = light; g.fillRect(0, 0, 32, 32);
+  g.fillStyle = dark;
+  for (let x = 0; x < 32; x += 8) g.fillRect(x, 0, 3, 32);
+}), true));
+const STAGE_MAT = {
+  containers: [[ribbed('#8f5f49', '#74493a'), flat(0x74493a)], [ribbed('#6f7f84', '#566468'), flat(0x566468)]],
+  rind: flat(PALETTE.rind), dent: flat(0x8a6426),
+  pillar: flat(0x6e5d54), pillarDark: flat(0x54463f),
+  signs: signTex.map((t) => flat(0xffffff, t)), planks: flat(0xffffff, plankTex), frame: flat(0x6b4526),
+  ceiling: flat(0xffffff, ribTex), pipe: flat(0x5e4a40), bar: flat(0x3b2f2a), yellow: flat(PALETTE.cheese),
+  cable: flat(0x17171a), cableGrey: flat(0x9a9488), conduit: flat(0x6a574b),
+  exit: glow(0xffffff, { map: exitTex, fog: false, side: THREE.DoubleSide }),
+  publish: flat(0xffffff, pixelTexture(iconCanvas(16, 16, hex(PALETTE.cloth), H_LANTERN, LOCK))),
+};
+const STAGE_GEO = {
+  pitRim: new THREE.TorusGeometry(1.32, 0.17, 5, 18).rotateX(Math.PI / 2),
+  step: new THREE.CylinderGeometry(1, 1, 1, 24),
+  buttonFace: new THREE.CircleGeometry(1.1, 20).rotateX(-Math.PI / 2),
+  sign: new THREE.PlaneGeometry(1.2, 0.45),
+  wedge: new THREE.CylinderGeometry(0.34, 0.34, 0.24, 3),
+};
+
+export function createPillar(w = 2.3, h = 4.4, d = 2.3) {
+  const root = new THREE.Group();
+  root.name = 'pillar';
+  root.add(block(STAGE_MAT.pillar, w - 0.1, h, d - 0.1, 0, h / 2, 0));
+  for (const y of [0.15, h - 0.15]) root.add(block(STAGE_MAT.pillarDark, w, 0.3, d, 0, y, 0));
+  for (const side of [1, -1]) {                                      // cables down to a switch box, front and back
+    const z = side * (d / 2 + 0.03);
+    [STAGE_MAT.cableGrey, STAGE_MAT.cable, MAZE_MAT.redMetal].forEach((m, i) => root.add(block(m, 0.07, h - 1.9, 0.07, side * (i * 0.12 - w * 0.27), (h + 1.9) / 2, z, false)));
+    root.add(block(MAT.stoneMid, 0.5, 0.6, 0.14, side * (0.12 - w * 0.27), 1.75, z, false), block(MAT.lantern, 0.08, 0.08, 0.03, side * (0.24 - w * 0.27), 1.9, z + side * 0.08, false));
+  }
+  return root;
+}
+
+// One of the blocks on a maze floor. kind: pillar, container (two colours, by i), plaster, brick or wood.
+export function createStageBlock(kind, w, h, d, i = 0) {
+  if (kind === 'pillar') return createPillar(w, h, d);
+  if (kind !== 'container') return createSchoolWall({ w, h, d, look: kind });
+  const root = new THREE.Group(), [side, top] = STAGE_MAT.containers[i % 2];
+  root.name = 'container';
+  root.add(mesh(wallGeometry(w, h, d), [side, side, top, side, side, side]));
+  for (const y of [0.08, h - 0.08]) root.add(block(top, w + 0.06, 0.16, d + 0.06, 0, y, 0));
+  return root;
+}
+
+export function createStageWall(len = 4, picture = 0) {
+  const root = new THREE.Group(), p = STAGE_MAT.planks, h = 2.6;
+  root.name = 'stageWall';
+  root.add(mesh(new THREE.BoxGeometry(len, h, 0.1).translate(0, h / 2, 0), [p, p, p, p, STAGE_MAT.signs[picture % 3], p]));
+  for (const x of [-1, 0, 1]) {                                      // the frame and its slanted props, only on the back
+    const px = x * (len / 2 - 0.08);
+    root.add(block(STAGE_MAT.frame, 0.14, h, 0.14, px, h / 2, -0.12));
+    const prop = block(STAGE_MAT.frame, 0.09, 1.5, 0.09, px, 0.68, -0.42);
+    prop.rotation.x = 0.4;
+    root.add(prop);
+  }
+  for (const y of [0.1, 1.35, h - 0.07]) root.add(block(STAGE_MAT.frame, len, 0.14, 0.1, 0, y, -0.1));
+  return root;
+}
+
+export function createPublishButton() {
+  const root = new THREE.Group();
+  root.name = 'publishButton';
+  for (const [mat, r, h, y] of [[SMAT.cream, 2.3, 0.2, 0.1], [SMAT.white, 1.75, 0.2, 0.3], [MAT.cloth, 1.1, 0.16, 0.48]]) {
+    const s = mesh(STAGE_GEO.step, mat, 0, y, 0);
+    s.scale.set(r, h, r);
+    root.add(s);
+  }
+  const ring = mesh(MAZE_GEO.ring, MAT.info, 0, 0.41, 0, false, false);
+  ring.scale.set(1.3, 1, 1.3);
+  root.add(ring, mesh(STAGE_GEO.buttonFace, STAGE_MAT.publish, 0, 0.57, 0, false, true));
+  return root;
+}
+
+export function createPit() {
+  const root = new THREE.Group();
+  root.name = 'pit';
+  const pit = mesh(MAZE_GEO.disc, MAZE_MAT.pit, 0, 0.015, 0, false, false);
+  pit.scale.set(1.3, 1, 1.3);
+  root.add(pit, mesh(STAGE_GEO.pitRim, STAGE_MAT.rind, 0, 0.02, 0, false, true));
+  return root;
+}
+
+export function createCheese() {
+  const root = new THREE.Group();
+  root.name = 'cheese';
+  root.add(block(SMAT.wood, 0.7, 0.4, 0.7, 0, 0.2, 0), mesh(STAGE_GEO.wedge, MAZE_MAT.gearBody, 0, 0.52, 0));
+  return root;
+}
+
+// Joins many small shapes into one, so a material costs one draw instead of fifty. Flat colours only: no picture positions.
+function joined(shapes) {
+  const geo = new THREE.BufferGeometry(), flatShapes = shapes.map((g) => g.toNonIndexed());
+  for (const name of ['position', 'normal']) {
+    const all = new Float32Array(flatShapes.reduce((n, g) => n + g.attributes[name].array.length, 0));
+    let at = 0;
+    for (const g of flatShapes) { all.set(g.attributes[name].array, at); at += g.attributes[name].array.length; }
+    geo.setAttribute(name, new THREE.BufferAttribute(all, 3));
+  }
+  return geo;
+}
+
+// Pipes, electric cables and lamps under the ceiling, after the user's photos. All of it stays above 2.9 m. Built once.
+let ceilingParts = null;                               // [shape, material] pairs
+const LAMPS = [[0, 6.5, 0.5], [-8.5, 0, 0.5], [6.8, 0, 0.5], [0, -7.5, -0.5]];      // x, z, where the unlit lamp beside it hangs
+function buildCeilingParts(radius, y) {
+  const M = STAGE_MAT, parts = new Map();
+  const put = (mat, geo, x = 0, py = 0, z = 0) => { if (!parts.has(mat)) parts.set(mat, []); parts.get(mat).push(geo.translate(x, py, z)); };
+  const box = (mat, w, h, d, x, py, z) => put(mat, new THREE.BoxGeometry(w, h, d), x, py, z);
+  const half = (v) => Math.sqrt((radius - 0.4) ** 2 - v * v);        // how far a line at v reaches before the edge
+  const pipe = (mat, r, x, z1, z2) => put(mat, new THREE.CylinderGeometry(r, r, z2 - z1, 7).rotateX(Math.PI / 2), x, y - 0.32, (z1 + z2) / 2);
+  const bar = y - 0.58, hook = y - 0.55;
+
+  for (const [x, r] of [[1.5, 0.21], [2.1, 0.21], [3, 0.09], [-2.5, 0.13]]) pipe(M.pipe, r, x, -half(x), half(x));
+  for (const [mat, x, r, z] of [[SMAT.leaf, 1.5, 0.21, 6], [SMAT.leaf, 2.1, 0.21, 6], [SMAT.leaf, 1.5, 0.21, -5], [SMAT.leaf, 2.1, 0.21, -5],
+    [MAZE_MAT.redMetal, -2.5, 0.13, 4.5], [M.yellow, 3, 0.09, 8], [M.yellow, 3, 0.09, -2]]) pipe(mat, r + 0.015, x, z - 0.3, z + 0.3);
+  for (const z of [-11, -7.5, -4, 0, 3, 6.5, 10]) {                  // thin metal bars that carry it all
+    box(M.bar, half(z) * 2, 0.07, 0.09, 0, bar, z);
+    for (const x of [-6, -3, 3.6, 7]) if (Math.abs(x) < half(z)) box(M.bar, 0.04, 0.55, 0.04, x, y - 0.3, z);
+  }
+
+  // Electric cables: a tray with 4 thick ones toward the way out, then loose ones that sag from bar to bar.
+  box(M.bar, 1, 0.06, 26.6, -1.4, y - 0.1, 0);
+  [M.cable, M.conduit, M.cableGrey, M.conduit].forEach((mat, i) => box(mat, 0.12, 0.1, 26.4, -1.75 + i * 0.23, y - 0.17, 0));
+  const sag = (mat, [x1, z1, y1 = hook], [x2, z2, y2 = hook], drop) => {
+    const points = Array.from({ length: 9 }, (_, i) => {
+      const t = i / 8;
+      return new THREE.Vector3(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t - drop * 4 * t * (1 - t), z1 + (z2 - z1) * t);
+    });
+    put(mat, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 8, 0.055, 4));
+  };
+  const { cable: black, cableGrey: grey } = M, red = MAZE_MAT.redMetal;
+  for (const c of [
+    [grey, [-1.1, 6.5], [-0.9, 3], 0.75], [black, [-1.3, 6.5], [-2.2, 3], 0.5], [grey, [-0.9, 3], [-1.2, 0], 0.6],
+    [black, [-1.1, 0], [-0.7, -4], 0.7], [grey, [-0.7, -4], [0, -7.5], 0.6], [black, [3.6, 6.5], [3.6, 3], 0.55],
+    [grey, [3.6, 3], [6.8, 0], 0.7], [grey, [-3, 3], [-8.5, 0], 0.8], [red, [-3, 3], [-8, 0], 0.45], [black, [0, 6.5], [3.6, 6.5], 0.4],
+    [black, [7.3, 0], [11, 0], 0.5], [grey, [3.6, -4], [0, -7.5], 0.7],
+  ]) sag(...c);
+  for (let i = 0; i < 3; i++) put(grey, new THREE.TorusGeometry(0.34 + i * 0.02, 0.05, 4, 12).rotateX(Math.PI / 2), -3.3, hook + 0.1 + i * 0.07, 6.5);   // a coil
+
+  for (const [x, z, side] of LAMPS) for (const [lx, face] of [[x, MAT.lantern], [x + side, MAT.stoneMid]]) {
+    put(M.cable, new THREE.CylinderGeometry(0.14, 0.14, 0.42, 8), lx, y - 0.85, z);
+    put(face, new THREE.CylinderGeometry(0.11, 0.11, 0.03, 8), lx, y - 1.07, z);
+  }
+  box(SMAT.white, 1.7, 0.35, 1, -4.1, y - 0.4, 8.4);                 // air conditioner
+  for (let i = 0; i < 6; i++) box(MAT.stoneMid, 1.4, 0.02, 0.06, -4.1, y - 0.585, 8.1 + i * 0.1);
+  for (const [x, z] of [[-0.6, 9], [5.2, -2]]) {                     // speakers
+    box(M.bar, 0.5, 0.3, 0.5, x, y - 0.25, z);
+    put(grey, new THREE.CylinderGeometry(0.2, 0.2, 0.02, 10), x, y - 0.41, z);
+  }
+  box(grey, 0.8, 0.04, 0.8, 0.4, y - 0.03, 1.2);                     // hatch
+  return [...parts].map(([mat, shapes]) => [joined(shapes), mat]);
+}
+
+// signs: [x, z, rotation] of each exit sign. turn: rotates the pipes, cables and lamps, so floors differ.
+export function createStageCeiling(radius = 14, signs = [], turn = 0) {
+  const root = new THREE.Group(), pipes = new THREE.Group(), y = 4.4;
+  pipes.rotation.y = turn;
+  root.add(pipes);
+  root.name = 'stageCeiling';
+  root.add(mesh(new THREE.CircleGeometry(radius, 32).rotateX(Math.PI / 2), STAGE_MAT.ceiling, 0, y, 0, false, false));
+  if (!ceilingParts) ceilingParts = buildCeilingParts(radius, y);
+  for (const [geo, mat] of ceilingParts) pipes.add(mesh(geo, mat, 0, 0, 0, false, false));
+  for (const [x, z] of LAMPS) {
+    const light = lamp(PALETTE.lantern, 5, 9);
+    light.position.set(x, y - 0.7, z);
+    pipes.add(light);
+  }
+  for (const [x, z, face] of signs) {
+    const sign = new THREE.Group();
+    sign.position.set(x, y - 1.15, z);                               // just below the lamps, so none hides it
+    sign.rotation.y = face;
+    sign.add(mesh(STAGE_GEO.sign, STAGE_MAT.exit, 0, 0, 0, false, false));
+    for (const side of [-0.45, 0.45]) sign.add(block(STAGE_MAT.bar, 0.04, 0.95, 0.04, side, 0.68, 0, false));
+    root.add(sign);
+  }
   return root;
 }
 
@@ -899,6 +1140,143 @@ export function createGear(n = 1) {
   });
   return root;
 }
+
+// burst(): colors are picked at random, wait delays it, and to (a moving Vector3) makes the pixels fly there.
+export function createSparks(max = 320) {
+  const root = new THREE.InstancedMesh(GEO.box, glow(0xffffff), max);
+  root.name = 'sparks';
+  root.frustumCulled = false;                                       // its own shape stays at 0,0,0, the pixels do not
+  root.count = 0;
+  const bits = [], spot = new THREE.Object3D(), pull = new THREE.Vector3();
+  root.userData.burst = (x, y, z, { colors, n = 16, speed = 3, size = 0.06, life = 0.5, fall = 9, wait = 0, to = null }) => {
+    const shades = colors.map((c) => new THREE.Color(c));
+    for (let i = 0; i < n && bits.length < max; i++) {
+      const a = Math.random() * Math.PI * 2, up = Math.random(), out = Math.sqrt(1 - up * up), v = speed * (0.4 + Math.random() * 0.6);
+      bits.push({ at: new THREE.Vector3(x, y, z), v: new THREE.Vector3(Math.sin(a) * out * v, up * v, Math.cos(a) * out * v),
+        color: shades[Math.floor(Math.random() * shades.length)], size, fall, wait, to, age: 0, life: life * (0.6 + Math.random() * 0.4) });
+    }
+  };
+  animate(root, (dt) => {
+    let kept = 0, shown = 0;
+    for (const b of bits) {
+      if (b.wait > 0) b.wait -= dt;
+      else {
+        b.age += dt;
+        pull.copy(b.to || b.at).sub(b.at);
+        if (b.age >= b.life || (b.to && pull.length() < 0.35)) continue;                // gone, or so close it would fill the view
+        if (b.to && b.age > 0.2) b.v.lerp(pull.multiplyScalar(6), Math.min(1, dt * 12));
+        else b.v.y -= b.fall * dt;
+        b.at.addScaledVector(b.v, dt);
+        if (b.at.y < 0.04) { b.at.y = 0.04; b.v.set(b.v.x * 0.6, Math.abs(b.v.y) * 0.35, b.v.z * 0.6); }     // a small bounce
+        spot.position.copy(b.at);
+        spot.scale.setScalar(b.age < b.life * 0.6 ? b.size : b.size * 0.5);             // shrinks in one step
+        spot.updateMatrix();
+        root.setMatrixAt(shown, spot.matrix);
+        root.setColorAt(shown++, b.color);
+      }
+      bits[kept++] = b;
+    }
+    bits.length = kept;
+    root.count = shown;
+    if (shown) root.instanceMatrix.needsUpdate = root.instanceColor.needsUpdate = true;
+  });
+  return root;
+}
+
+export function createArcs(most = 8, parts = 7) {
+  const root = new THREE.InstancedMesh(GEO.box, glow(0xffffff), most * parts);
+  root.name = 'arcs';
+  root.frustumCulled = false;
+  root.count = 0;
+  const spot = new THREE.Object3D(), a = new THREE.Vector3(), b = new THREE.Vector3();
+  let pairs = [], left = 0, redraw = 0;
+  root.userData.strike = (list, seconds = 0.45) => { pairs = list.slice(0, most); left = seconds; redraw = 0; };
+  animate(root, (dt) => {
+    if (left <= 0) return;
+    if ((left -= dt) <= 0) { root.count = 0; return; }
+    if ((redraw -= dt) > 0) return;
+    redraw = 0.07;                                                  // each bolt jumps to a new zigzag
+    let k = 0;
+    for (const [from, to] of pairs) {
+      a.copy(from);
+      for (let i = 1; i <= parts; i++) {
+        b.lerpVectors(from, to, i / parts);
+        if (i < parts) { b.x += (Math.random() - 0.5) * 0.6; b.y += (Math.random() - 0.5) * 0.6; b.z += (Math.random() - 0.5) * 0.6; }
+        spot.position.copy(a).add(b).multiplyScalar(0.5);
+        spot.scale.set(0.05, 0.05, a.distanceTo(b));
+        spot.lookAt(b);
+        spot.updateMatrix();
+        root.setMatrixAt(k, spot.matrix);
+        root.setColorAt(k++, Math.random() < 0.35 ? C_WHITE : C_INFO);
+        a.copy(b);
+      }
+    }
+    root.count = k;
+    if (k) root.instanceMatrix.needsUpdate = root.instanceColor.needsUpdate = true;
+  });
+  return root;
+}
+
+export function createStreaks(n = 80) {
+  const root = new THREE.Group(), blue = glow(PALETTE.info, { fog: false }), pale = glow(0xffffff, { fog: false });
+  root.name = 'streaks';
+  root.visible = false;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, r = 1.2 + Math.random() * 1.6;
+    const s = block(i % 5 ? blue : pale, 0.025, 0.8 + Math.random() * 1.4, 0.025, Math.sin(a) * r, 0, Math.cos(a) * r, false);
+    s.userData.at = Math.random() * 8;
+    root.add(s);
+  }
+  let left = 0;
+  root.userData.rush = (seconds) => { left = seconds; };
+  animate(root, (dt) => {
+    root.visible = left > 0;
+    if (left <= 0) return;
+    left -= dt;
+    for (const s of root.children) s.position.y = THREE.MathUtils.euclideanModulo(s.userData.at - left * 16, 8) - 4;
+  });
+  return root;
+}
+
+export function createShockRing(color) {
+  const mat = glow(color, { transparent: true, opacity: 0, depthWrite: false, fog: false });
+  const ring = mesh(MAZE_GEO.ring, mat, 0, 0.05, 0, false, false);
+  ring.visible = false;
+  let t = -1, reach = 5, time = 0.4;
+  ring.userData.sweep = (radius, seconds = 0.4) => { reach = radius; time = seconds; t = 0; ring.visible = true; };
+  animate(ring, (dt) => {
+    if (t < 0) return;
+    t += dt;
+    const k = Math.min(1, t / time), r = 0.5 + (reach - 0.5) * k;
+    ring.scale.set(r, 1, r);
+    mat.opacity = k < 1 ? [1, 0.7, 0.4][Math.floor(k * 3)] : 0;       // fades in steps
+    if (k >= 1) { t = -1; ring.visible = false; }
+  });
+  return ring;
+}
+
+export function createAlertMark() {
+  const s = new THREE.Sprite(MAZE_MAT.mark);
+  s.scale.set(0.35, 0.77, 1);
+  s.visible = false;
+  return s;
+}
+export function createFlare(x, y, z, size) {
+  const s = star(MAZE_MAT.flare, x, y, z, size);
+  let left = 0;
+  s.userData.flash = () => { left = 0.4; };
+  animate(s, (dt) => { s.visible = left > 0; left -= dt; });
+  return s;
+}
+// A pixel star that always faces you, hidden until it flashes: the end of a gun, or glowing eyes.
+function star(mat, x, y, z, size) {
+  const s = new THREE.Sprite(mat);
+  s.position.set(x, y, z);
+  s.scale.setScalar(size);
+  s.visible = false;
+  return s;
+}
+const FLASH = 0.15;                                                 // seconds a shot shows
 
 export function createHole() {
   const root = new THREE.Group();
@@ -1000,27 +1378,15 @@ export function createPowerBox() {
     root.add(b);
     return b;
   });
-  const zapMat = glow(PALETTE.info, { transparent: true, opacity: 0, depthWrite: false, fog: false });
-  const zapRing = mesh(MAZE_GEO.ring, zapMat, 0, 0.05, 0, false, false);
-  zapRing.visible = false;
-  root.add(zapRing);
-  let zapT = -1, zapR = 5;
+  const ring = createShockRing(PALETTE.info);
+  root.add(ring);
   root.userData.setCharge = (c) => {
     c = clamp01(c);
     bars.forEach((b, i) => { b.material = c >= (i + 1) / 4 ? MAT.info : MAT.stoneFar; });
     boltMat.color.set(PALETTE.lantern).multiplyScalar(c >= 1 ? 1 : 0.3);
   };
-  root.userData.zap = (radius = 5) => { zapR = radius; zapT = 0; zapRing.visible = true; };
+  root.userData.zap = (radius = 5) => ring.userData.sweep(radius);
   root.userData.setCharge(1);
-  animate(root, (dt) => {
-    if (zapT < 0) return;
-    zapT += dt;
-    const k = Math.min(1, zapT / 0.4);
-    const r = 0.5 + (zapR - 0.5) * k;
-    zapRing.scale.set(r, 1, r);
-    zapMat.opacity = k < 1 ? [1, 0.7, 0.4][Math.floor(k * 3)] : 0;    // fades in steps
-    if (k >= 1) { zapT = -1; zapRing.visible = false; }
-  });
   return root;
 }
 
@@ -1055,7 +1421,7 @@ export function createScreen(w = 2) {
     const panel = new THREE.Group();
     panel.position.x = -w / 2 + (i + 0.5) * (w / n);
     panel.rotation.y = i % 2 ? angle : -angle;
-    panel.add(block(MAZE_MAT.paper, p - 0.04, 1.8, 0.03, 0, 1.05, 0));
+    panel.add(block(SMAT.white, p - 0.04, 1.8, 0.03, 0, 1.05, 0));
     panel.add(block(MAT.stoneFar, p, 0.08, 0.05, 0, 0.12, 0));
     panel.add(block(MAT.stoneFar, p, 0.08, 0.05, 0, 1.98, 0));
     panel.add(block(MAT.stoneFar, 0.05, 2, 0.05, p / 2 - 0.02, 1, 0));
@@ -1251,24 +1617,30 @@ export function createTurret() {
   laser.visible = false;
   root.add(laser);
   const arms = [joint(body, 'armL'), joint(body, 'armR')];
-  const flashes = [-1, 1].map((side) => block(MAZE_MAT.white, 0.11, 0.11, 0.11, side * 0.245, 0.17, 0.07, false));
+  const flashes = [-1, 1].map((side) => star(MAZE_MAT.muzzle, side * 0.245, 0.17, 0.07, 0.36));
   hold(body, 'handR', flashes[0]);
   hold(body, 'handL', flashes[1]);
-  flashes.forEach((b) => { b.visible = false; });
-  let charge = 0, flashT = 0, aim = 0;
+  const streaks = [-1, 1].map((side) => block(MAZE_MAT.white, 0.03, 0.03, 1, side * 0.2, 1.05, 0, false));
+  streaks.forEach((s) => { s.visible = false; root.add(s); });
+  let charge = 0, flashT = 0, aim = 0, reach = 0;
   // Laser from his eye, straight ahead (+z), this many metres long. 0 hides it.
   root.userData.setLaser = (length) => {
     laser.visible = length > 0;
     if (length > 0) { laser.scale.z = length; laser.position.z = eyeZ + length / 2; }
   };
   root.userData.setCharge = (t) => { charge = clamp01(t); };      // 0..1 while he watches you: the laser blinks faster
-  root.userData.fire = () => { flashT = 0.12; };
+  root.userData.fire = (length = 0) => { flashT = FLASH; reach = length; };
   animate(root, (dt, t) => {
     const rate = 2 + charge * 12;
     laserMat.opacity = charge >= 1 ? 1 : (Math.floor(t * rate) % 2 ? 0.25 : 0.4 + charge * 0.6);
     eyeMat.color.set(PALETTE.danger).lerp(C_WHITE, charge * 0.6);
     flashT -= dt;
     for (const b of flashes) b.visible = flashT > 0;
+    for (const s of streaks) {                                      // from the guns to you while the flash shows
+      s.visible = flashT > 0 && reach > 1;
+      s.scale.z = reach * 0.4;
+      s.position.z = 0.6 + reach * 0.2 + Math.max(0, reach * 0.6 - 0.6) * (1 - flashT / FLASH);
+    }
     aim = ease(aim, charge > 0 || flashT > 0 ? 1 : 0, dt, 8);
     for (const turn of arms) turn(-aim * 1.35 - Math.max(0, flashT) * 2);       // guns up while he watches you, with a kick
   });
@@ -1841,8 +2213,7 @@ function blockTurret() {
   const laser = block(laserMat, 0.025, 0.025, 1, 0.12, -0.08, 0.7, false);
   laser.visible = false;
   head.add(laser);
-  const flash = block(MAZE_MAT.white, 0.2, 0.2, 0.2, 0.12, -0.08, 0.75, false);
-  flash.visible = false;
+  const flash = star(MAZE_MAT.muzzle, 0.12, -0.08, 0.75, 0.5);
   head.add(flash);
   root.add(head);
   root.userData.head = head;
@@ -1852,7 +2223,7 @@ function blockTurret() {
     if (length > 0) { laser.scale.z = length; laser.position.z = 0.7 + length / 2; }
   };
   root.userData.setCharge = (t) => { charge = clamp01(t); };
-  root.userData.fire = () => { flashT = 0.12; };
+  root.userData.fire = () => { flashT = FLASH; };
   animate(root, (dt, t) => {
     const rate = 2 + charge * 12;
     laserMat.opacity = charge >= 1 ? 1 : (Math.floor(t * rate) % 2 ? 0.25 : 0.4 + charge * 0.6);

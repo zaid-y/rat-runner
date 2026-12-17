@@ -39,13 +39,25 @@ The school has its own paint, so it can be recognised as a school. It is dusty, 
 | Grass, trees | `#3d5733` `#527a43` |
 | School bus | dark orange-yellow, the only yellow thing |
 
-The mazes inside the computers stay black stone.
+The six maze floors inside the computers are dusty cheese under warm lamps:
+
+| Use | Colour |
+| --- | --- |
+| Cheese floor | dusty mustard `#b08a3a`, never bright yellow |
+| Edge of the floor, rims of the pits | `#a8752a`, dents `#8a6426` |
+| Pillars | grey-brown `#6e5d54` |
+| Stage wall (floor 6) | wood, painted cream and blue on the front |
+| Containers (floor 4) | brown `#8f5f49` and grey-blue `#6f7f84` |
+| Walls | school plaster on floor 2, brick on floor 1 |
+| Ceiling | ribbed dark brown `#3a302c`, brown pipes, electric cables in black, grey and dark red |
+
+Vision cones are more solid there, because gold is hard to see on mustard.
 
 ## Rules
 
 1. **Big pixels.** Draw the 3D view small, about 270 pixels high, and scale it up with hard edges
    (`image-rendering: pixelated`). Turn antialias off. If guards become hard to read, try 360.
-2. **Stone walls** (in the mazes; the school has painted plaster, windows and brick). Large blocks with cut corners, uneven sizes and wide black gaps, in shifted rows like bricks.
+2. **Stone walls** (only where stone is used; the school has painted plaster, windows and brick, the mazes have their own blocks). Large blocks with cut corners, uneven sizes and wide black gaps, in shifted rows like bricks.
    Each block is one flat colour. No cracks, noise or shine.
 3. **Light in steps.** Stone changes between the three wall colours in clear steps as it gets further from a light.
    No smooth gradients. The player carries the main light, and terminals and guards have small ones.
@@ -58,6 +70,10 @@ The mazes inside the computers stay black stone.
    colours, with a 256-pixel picture, hard pixel edges and the same stepped light. They all have bones, moved by code in `js/art.js`.
 7. **Very little on screen.** Thin flat bars at the bottom centre, no boxes or rounded panels.
    Text in a pixel font (Pixelify Sans from Google Fonts, with `monospace` as fallback).
+
+8. **Hits in the network.** Bursts are flying square pixels (`createSparks` in `js/art.js`). White and pale for rewards, `#823b32` for
+   danger, `#697fa4` for electricity, always with some dark pixels, because the floor is gold too. Screen flashes have hard
+   steps, at most 3 a second, and "Flash and shake" in Settings turns them off.
 
 ## Big school pieces
 

@@ -1,15 +1,16 @@
 // Leak: "Netrunner", the world inside a terminal (part 2). Six round floors from the "Swiss cheese, 6 layers" plan
-// board, drawn with the same stone look as the school. The school server leads from floor 6 down to floor 1.
+// board, made of dusty cheese under a ceiling of pipes and cables. The school server leads from floor 6 down to floor 1.
 // On each floor: walk over the gears, crack the hole's lock with the node puzzle, then drop through the hole.
 // This file builds and runs one floor at a time. main.js shows the puzzle panel and the HUD, passes the input in,
 // and reads the events that come back from update(). The floor layouts are in js/floors.js.
 import * as THREE from 'three';
 import {
-  createRoundFloor, createWall, createScreen, createGear, createHole, createCaptchaBot, createIdsEye, createBelt,
+  createRoundFloor, createStageBlock, createScreen, createGear, createHole, createCaptchaBot, createIdsEye, createBelt,
   createFirewall, createFly, createPowerBox, createTurret, createCage, createMouseTrap, createWatchdog,
-  createBowl, createVisionCone, PALETTE, LIGHT, CONE_RAYS,
+  createBowl, createVisionCone, createStageWall, createPublishButton, createPit, createCheese,
+  createStageCeiling, createSparks, createArcs, createStreaks, createShockRing, createFlare, createAlertMark, PALETTE, LIGHT, CONE_RAYS,
 } from './art.js';
-import { rayLength } from './world.js';
+import { rayLength, hitSide } from './world.js';
 import { FLOORS } from './floors.js';
 
 // Every number from the Designer's floor rules, in one place.
@@ -25,14 +26,27 @@ export const NR = {
   bug: { wander: 1, chase: 3, sense: 5, hit: 0.15, touch: 0.7, recoil: 1, home: 2.5 },
   power: { stun: 4, recharge: 10, radius: 8 },
   turret: { view: 12, half: 0.4, swing: 0.7, period: 7, watch: 1, hit: 0.4, cool: 1.5, turn: 2.5 },
+  pit: { reach: 1.15, hit: 0.3, time: 0.6 },                            // fall in: more danger, and back to the start
   trap: { hit: 0.5, stun: 1, reach: 0.8 },
   dog: { speed: 3.5, catch: 1, time: 30, distract: 5, radius: 0.6 },
+  cone: 0.42,                                                          // how solid a calm vision cone is, to read on cheese
+  shake: { time: 0.25, tilt: 0.03 },                                   // seconds, and radians at the start
   fov: 75, diveTime: 1, fogNear: 9, fogFar: 30,
 };
 const R90 = Math.PI / 2, CELL = 0.5;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
 const toDeg = THREE.MathUtils.radToDeg;
+// The floor is gold too, so every burst mixes in pale and dark pixels to stand out from it.
+const WHITE = 0xffffff, DARK = PALETTE.bg;
+const BURST = {
+  gear: { colors: [WHITE, PALETTE.lantern, DARK], n: 36, speed: 2.4, life: 0.9, size: 0.035, fall: 2 },           // and flies to you
+  hit: { colors: [WHITE, WHITE, PALETTE.lantern], n: 26, speed: 4.5, life: 0.35, size: 0.06 },
+  zap: { colors: [PALETTE.info, PALETTE.info, WHITE], n: 12, speed: 2.5, life: 0.45, size: 0.06 },
+  dust: { colors: [PALETTE.stoneNear, PALETTE.stoneMid, PALETTE.stoneFar], n: 36, speed: 3.2, life: 0.7, size: 0.1, fall: 2.5 },
+  trap: { colors: [PALETTE.danger, PALETTE.danger, WHITE, DARK], n: 60, speed: 3.5, life: 0.8, size: 0.045 },
+  shot: { colors: [WHITE, PALETTE.lantern, DARK], n: 18, speed: 2.5, life: 0.35, size: 0.035 },
+};
 
 export function createNetrunner() {
   const scene = new THREE.Scene();
@@ -49,6 +63,11 @@ export function createNetrunner() {
   const moon = new THREE.DirectionalLight(0xffffff, LIGHT.moon);
   moon.position.set(-4, 24, 6);
   scene.add(moon, moon.target);
+  const sparks = createSparks();
+  const arcs = createArcs(), streaks = createStreaks();
+  scene.add(sparks, arcs);
+  camera.add(streaks);
+  const burst = (kind, x, y, z, extra) => sparks.userData.burst(x, y, z, { ...BURST[kind], ...extra });
   // Small plain shapes made here: the trail marks, and the file on floor 1.
   const trailGeo = new THREE.PlaneGeometry(0.18, 0.18).rotateX(-Math.PI / 2);
   const trailMat = new THREE.MeshBasicMaterial({ color: PALETTE.lantern, transparent: true, opacity: 0.7, fog: false });
@@ -56,7 +75,7 @@ export function createNetrunner() {
   const paperGeo = new THREE.BoxGeometry(0.4, 0.03, 0.5);
 
   const S = { active: false, num: 6, F: null, group: null, x: 0, z: 0, yaw: 0, pitch: 0, danger: 0, t: 0, dive: 0,
-    seen: false, stepT: 0, stun: 0, immune: 0, over: false, clarity: 3, timer: 0,
+    seen: false, stepT: 0, stun: 0, immune: 0, shake: 0, over: false, clarity: 3, timer: 0,
     solids: [], sight: [], pad: [], walk: 13, nav: null,
     gears: [], hole: null, bots: [], eyes: [], belts: [], fires: [], bugs: [], power: null, turrets: [], traps: [],
     file: null, dog: null, bowl: null, trail: [] };
@@ -77,6 +96,7 @@ export function createNetrunner() {
   // Push a circle out of every solid box and keep it on the floor.
   function collide(p, r) {
     for (const b of S.solids) {
+      if (b.pit && p === S) continue;                                // only you can fall in: enemies walk round
       const qx = Math.max(b.x1, Math.min(b.x2, p.x)), qz = Math.max(b.z1, Math.min(b.z2, p.z));
       const dx = p.x - qx, dz = p.z - qz, d = Math.hypot(dx, dz);
       if (d >= r) continue;
@@ -187,11 +207,20 @@ export function createNetrunner() {
     const place = (obj, x, z, face = 0) => { obj.position.set(x, 0, z); obj.rotation.y = face; group.add(obj); return obj; };
     const floor = createRoundFloor(F.radius);
     group.add(floor);
+    // An exit sign just behind the hole, seen from the start. The pipes run the other way on every second floor.
+    const [ex, ez] = [F.hole[0] - F.start[0], F.hole[1] - F.start[1]], away = 1.3 / Math.hypot(ex, ez);
+    const signs = [[F.hole[0] + ex * away, F.hole[1] + ez * away, Math.atan2(-ex, -ez)]];
+    if (F.flats) signs.push([8.9, 0, -R90]);
+    group.add(createStageCeiling(F.radius, signs, num % 2 ? R90 : 0));
     S.walk = floor.userData.walkRadius - NR.radius;
     S.solids = []; S.sight = [];
     const solid = (x, z, hw, hd, blocksSight = true) => { const b = box(x, z, hw, hd); S.solids.push(b); if (blocksSight) S.sight.push(b); return b; };
 
-    for (const [x, z, w, d, h] of F.blocks || []) { place(createWall(w, h, d), x, z); solid(x, z, w / 2, d / 2); }
+    (F.blocks || []).forEach(([x, z, w, d, h, kind], i) => { place(createStageBlock(kind, w, h, d, i), x, z); solid(x, z, w / 2, d / 2); });
+    (F.flats || []).forEach(([x, z, len], i) => { place(createStageWall(len, i), x, z, -R90); solid(x, z, 0.25, len / 2); });
+    for (const [x, z] of F.pits || []) { place(createPit(), x, z); solid(x, z, 1, 1, false).pit = true; }
+    if (F.button) { const [x, z] = F.button; place(createPublishButton(), x, z); solid(x, z, 2, 2, false); }
+    if (F.cheese) { const [x, z] = F.cheese; place(createCheese(), x, z, 0.5); solid(x, z, 0.4, 0.4, false); }
     for (const [x, z, w] of F.screens || []) { const s = place(createScreen(w), x, z).userData.size; solid(x, z, s.w / 2, Math.max(0.15, s.d / 2)); }
 
     S.gears = F.gears ? F.gears.map((g) => {
@@ -203,15 +232,18 @@ export function createNetrunner() {
     S.hole = { x: hx, z: hz, obj: place(createHole(), hx, hz), ready: false, open: false, puzzle: null, i: 0 };
 
     S.bots = (F.bots || []).map((b) => {
-      const obj = createCaptchaBot(), cone = createVisionCone(NR.bot.view, toDeg(NR.bot.half * 2));
-      obj.add(cone);
-      const [x, z] = b.path[0], [x2, z2] = b.path[1 % b.path.length];
+      const obj = createCaptchaBot(), cone = createVisionCone(NR.bot.view, toDeg(NR.bot.half * 2), NR.cone);
+      const mark = createAlertMark(), flare = createFlare(0, 1, 1.15, 0.45);          // just in front of its eyes
+      mark.position.y = 1.8;
+      obj.add(cone, mark, flare);
+      const [x, z] = b.post || b.path[0], [x2, z2] = b.path[1 % b.path.length];
       place(obj, x, z);
-      return { obj, cone, path: b.path, wp: 1 % b.path.length, x, z, a: Math.atan2(x2 - x, z2 - z), mood: 'patrol',
+      return { obj, cone, mark, flare, path: b.path, wp: b.post ? 0 : 1 % b.path.length, x, z, a: b.post ? b.face : Math.atan2(x2 - x, z2 - z), mood: 'patrol',
+        held: !!b.post, face: b.face,                                  // held: waits at its post until the gear is taken
         sus: 0, lost: 0, wait: 0, tx: x, tz: z, lx: x, lz: z, dead: false };
     });
     S.eyes = (F.eyes || []).map((e, i) => {
-      const obj = createIdsEye(), cone = createVisionCone(NR.ids.view, toDeg(NR.ids.half * 2));
+      const obj = createIdsEye(), cone = createVisionCone(NR.ids.view, toDeg(NR.ids.half * 2), NR.cone);
       obj.add(cone);
       solid(e.x, e.z, 0.3, 0.3, false);
       return { ...e, obj: place(obj, e.x, e.z, e.face), cone, angle: e.face, phase: i * 1.7, sees: false };
@@ -233,7 +265,7 @@ export function createNetrunner() {
       solid(p.x, p.z, 0.45, 0.3);
     }
     S.turrets = (F.turrets || []).map((t) => {
-      const obj = createTurret(), cone = createVisionCone(NR.turret.view, toDeg(NR.turret.half * 2));
+      const obj = createTurret(), cone = createVisionCone(NR.turret.view, toDeg(NR.turret.half * 2), NR.cone);
       obj.add(cone);
       solid(t.x, t.z, 0.3, 0.3, false);
       return { ...t, obj: place(obj, t.x, t.z, t.face), cone, angle: t.face, watch: 0, cool: 0, sees: false };
@@ -242,7 +274,7 @@ export function createNetrunner() {
 
     S.file = S.dog = S.bowl = null;
     if (F.file) {
-      const [x, z] = F.file, ped = place(createWall(0.6, 0.9, 0.6), x, z);
+      const [x, z] = F.file, ped = place(createStageBlock('wood', 0.6, 0.9, 0.6), x, z);
       const paper = new THREE.Mesh(paperGeo, paperMat);
       paper.position.set(x, 0.93, z);
       paper.rotation.y = 0.3;
@@ -253,7 +285,10 @@ export function createNetrunner() {
     if (F.watchdog) {
       const [x, z] = F.watchdog, obj = place(createWatchdog(), x, z, R90);
       obj.userData.setTime(NR.dog.time);
-      S.dog = { obj, x, z, a: R90, awake: false, distract: 0, eating: false };
+      const flare = createFlare(0, 1.45, 1.2, 0.9), ring = place(createShockRing(PALETTE.danger), x, z);
+      ring.position.y = 0.05;
+      obj.add(flare);
+      S.dog = { obj, flare, ring, x, z, a: R90, awake: false, distract: 0, eating: false, dustT: 0 };
     }
     if (F.bowl) { const [x, z] = F.bowl; S.bowl = { x, z, obj: place(createBowl(), x, z), used: false }; }
 
@@ -267,7 +302,7 @@ export function createNetrunner() {
   function search(b, x, z, ev) {
     if (b.dead || (b.mood === 'chase' && b.lost < NR.bot.loseSight)) return;
     if (b.mood === 'patrol') ev.push({ type: 'hear' });
-    Object.assign(b, { mood: 'search', tx: x, tz: z, wait: NR.bot.search, next: null });
+    Object.assign(b, { mood: 'search', held: false, tx: x, tz: z, wait: NR.bot.search, next: null });
   }
   function updateBot(b, dt, sneak, ev) {
     const B = NR.bot, vx = S.x - b.x, vz = S.z - b.z, d = Math.hypot(vx, vz) || 1e-3;
@@ -279,7 +314,7 @@ export function createNetrunner() {
       S.danger += NR.seenDanger * dt;
       b.lost = 0; b.lx = S.x; b.lz = S.z;
       b.sus += dt * (d < 4 ? 4 : 1.6);
-      if (!chasing && b.sus > 1) { b.mood = 'chase'; b.next = null; ev.push({ type: 'chase' }); }
+      if (!chasing && b.sus > 1) { b.mood = 'chase'; b.next = null; b.flare.userData.flash(); ev.push({ type: 'chase' }); }
     } else b.sus = Math.max(0, b.sus - dt * 0.5);
     if (b.mood === 'chase') {
       if (d < B.catch && clear) { ev.push({ type: 'lose', why: 'caught' }); return; }
@@ -288,7 +323,8 @@ export function createNetrunner() {
     } else if (sees) b.a += wrap(Math.atan2(vx, vz) - b.a) * Math.min(1, dt * 7);   // stops and stares: get out of sight
     else if (b.mood === 'search') {
       if (goTo(b, b.tx, b.tz, B.speed * 1.4, dt)) { b.a += dt * 1.8; if ((b.wait -= dt) < 0) { b.mood = 'patrol'; b.next = null; } }
-    } else {
+    } else if (b.held) b.a += wrap(b.face - b.a) * Math.min(1, dt * 5);
+    else {
       const [wx, wz] = b.path[b.wp], [nx, nz] = b.path[(b.wp + 1) % b.path.length];
       if (goTo(b, wx, wz, B.speed, dt)) {
         b.a += wrap(Math.atan2(nx - b.x, nz - b.z) - b.a) * Math.min(1, dt * 5);
@@ -297,6 +333,7 @@ export function createNetrunner() {
     }
     b.obj.position.set(b.x, 0, b.z);
     b.obj.rotation.y = b.a;
+    b.mark.visible = b.mood === 'chase';
     b.cone.userData.setAlert(sees ? Math.max(0.6, S.danger) : b.mood === 'chase' ? 1 : b.mood === 'search' ? 0.45 : 0);
     fitCone(b.cone, b.x, b.z, b.a, B.view);
   }
@@ -334,7 +371,10 @@ export function createNetrunner() {
       // Distance from you to the line of vents.
       const along = f.alongZ ? S.z - f.z : S.x - f.x, across = f.alongZ ? S.x - f.x : S.z - f.z;
       const off = Math.max(0, Math.abs(along) - f.len / 2);
-      if (Math.hypot(off, across) < Fw.reach) { S.danger += Fw.hit; S.immune = Fw.immune; ev.push({ type: 'hit' }); }
+      if (Math.hypot(off, across) >= Fw.reach) continue;
+      S.danger += Fw.hit; S.immune = Fw.immune;
+      const back = -Math.sign(along) * off;                          // to the nearest vent
+      ev.push({ type: 'hit', from: f.alongZ ? hitSide(S.yaw, -across, back) : hitSide(S.yaw, back, -across) });
     }
   }
   function updateBugs(dt, ev) {
@@ -358,7 +398,7 @@ export function createNetrunner() {
         }
         goTo(b, b.wx, b.wz, Bg.wander, dt, 0.35);
       }
-      if (b.recoil <= 0 && d < Bg.touch) { S.danger += Bg.hit; b.recoil = Bg.recoil; ev.push({ type: 'hit' }); }
+      if (b.recoil <= 0 && d < Bg.touch) { S.danger += Bg.hit; b.recoil = Bg.recoil; ev.push({ type: 'hit', from: hitSide(S.yaw, b.x - S.x, b.z - S.z) }); }
       b.obj.position.set(b.x, 0, b.z);
       b.obj.rotation.y = b.a;
     }
@@ -382,7 +422,13 @@ export function createNetrunner() {
       if (t.sees) {
         S.seen = true;
         t.watch += dt;
-        if (t.watch >= Tr.watch && t.cool <= 0) { S.danger += Tr.hit; t.cool = Tr.cool; t.watch = 0; t.obj.userData.fire(); ev.push({ type: 'shot' }); }
+        if (t.watch >= Tr.watch && t.cool <= 0) {
+          S.danger += Tr.hit; t.cool = Tr.cool; t.watch = 0;
+          const dx = t.x - S.x, dz = t.z - S.z, d = Math.hypot(dx, dz) || 1;
+          t.obj.userData.fire(d);
+          burst('shot', S.x + dx / d, 1.1, S.z + dz / d, { wait: 0.1 });               // lands just in front of you
+          ev.push({ type: 'shot', from: hitSide(S.yaw, dx, dz) });
+        }
       } else t.watch = Math.max(0, t.watch - dt * 2);
       t.obj.rotation.y = t.angle;
       t.obj.userData.setCharge(t.watch / Tr.watch);
@@ -394,7 +440,10 @@ export function createNetrunner() {
   function updatePickups(ev) {
     for (const g of S.gears) {
       if (g.got || (g.cage && g.cageBox)) continue;
-      if (dist(S.x, S.z, g.x, g.z) < NR.gearReach) { g.got = true; g.obj.visible = false; ev.push({ type: 'gear', n: g.n }); }
+      if (dist(S.x, S.z, g.x, g.z) >= NR.gearReach) continue;
+      g.got = true; g.obj.visible = false;
+      burst('gear', g.x, 1, g.z, { to: camera.position });
+      ev.push({ type: 'gear', n: g.n });
     }
     // Floor 3: the cage opens once every gear outside it is yours.
     for (const g of S.gears) {
@@ -405,11 +454,18 @@ export function createNetrunner() {
       buildNav();
       ev.push({ type: 'cage' });
     }
-    if (!S.hole.ready && S.gears.length && S.gears.every((g) => g.got)) { S.hole.ready = true; ev.push({ type: 'ready' }); }
+    if (!S.hole.ready && S.gears.length && S.gears.every((g) => g.got)) {
+      S.hole.ready = true;
+      ev.push({ type: 'ready' });
+      const waiting = S.bots.filter((b) => b.held && !b.dead);       // floor 6: they come to look where the gear was
+      for (const b of waiting) search(b, S.x, S.z, ev);
+      if (waiting.length) ev.push({ type: 'ambush' });
+    }
     for (const t of S.traps) {
       if (t.snapped || dist(S.x, S.z, t.x, t.z) > NR.trap.reach) continue;
       t.snapped = true;
       t.obj.userData.snap();
+      burst('trap', t.x, 1, t.z);
       S.danger += NR.trap.hit;
       S.stun = NR.trap.stun;
       ev.push({ type: 'trap' });
@@ -418,12 +474,22 @@ export function createNetrunner() {
       S.file.taken = true;
       S.file.paper.visible = false;
       S.dog.awake = true;
+      burst('gear', S.file.x, 1, S.file.z, { to: camera.position });
+      burst('dust', S.dog.x, 0.1, S.dog.z);
+      S.dog.flare.userData.flash();
+      S.dog.ring.userData.sweep(16, 0.9);                            // runs under the wall, so you see it come
       S.timer = NR.dog.time;
       openHole();
       ev.push({ type: 'alarm' });
     }
   }
-  function openHole() { S.hole.ready = S.hole.open = true; S.hole.obj.userData.setOpen(true); }
+  function openHole() {
+    const { x, z } = S.hole;
+    S.hole.ready = S.hole.open = true;
+    S.hole.obj.userData.setOpen(true);
+    burst('zap', x, 0.2, z, { n: 40, speed: 6, life: 0.8 });
+    for (let i = 0; i < 8; i++) burst('dust', x + Math.sin(i * R90 / 2) * 1.5, 0.1, z + Math.cos(i * R90 / 2) * 1.5, { n: 6, speed: 1.8 });   // the lid scrapes
+  }
   function updateDog(dt, ev) {
     const D = NR.dog, g = S.dog;
     if (!g || !g.awake) return;
@@ -439,6 +505,10 @@ export function createNetrunner() {
     } else {
       goTo(g, S.x, S.z, D.speed, dt, D.radius);
       if (dist(g.x, g.z, S.x, S.z) < D.catch + NR.radius) { ev.push({ type: 'lose', why: 'caught' }); return; }
+    }
+    if (!g.eating && (g.dustT -= dt) <= 0) {                         // running kicks up dust on both sides
+      g.dustT = 0.15;
+      for (const s of [-0.8, 0.8]) burst('dust', g.x + Math.cos(g.a) * s, 0.1, g.z - Math.sin(g.a) * s, { n: 6, speed: 2.6, size: 0.14 });
     }
     g.obj.position.set(g.x, 0, g.z);
     g.obj.rotation.y = g.a;
@@ -458,6 +528,20 @@ export function createNetrunner() {
     S.trail.forEach((m, i) => { m.visible = i < k; });
   }
 
+  const nearPit = (r) => (S.F.pits || []).find(([x, z]) => dist(S.x, S.z, x, z) < r);
+  function updatePit(dt, ev) {
+    if (S.fall <= 0) {
+      if (nearPit(NR.pit.reach)) { S.fall = NR.pit.time; ev.push({ type: 'fall' }); }
+      return;
+    }
+    if ((S.fall -= dt) > 0) return;
+    [S.x, S.z] = S.F.start;
+    S.yaw = S.pitch = S.fall = 0;
+    S.danger += NR.pit.hit;
+    S.dive = NR.diveTime;
+    camera.position.y = NR.eyeHeight;
+  }
+  const nearButton = () => S.F.button && dist(S.x, S.z, ...S.F.button) < 3.4;
   const near = (o, r = NR.useReach) => o && dist(S.x, S.z, o.x, o.z) < r;
   const nextGoal = () => S.gears.find((g) => !g.got && !(g.cage && g.cageBox)) || (S.file && !S.file.taken ? S.file : S.hole);
   const gearsLeft = () => S.gears.filter((g) => !g.got).length;
@@ -472,21 +556,31 @@ export function createNetrunner() {
     get hint() { return S.F.hint; },
     resize(aspect) { camera.aspect = aspect; camera.updateProjectionMatrix(); },
 
-    start(num, clarity) {
+    // drop: you fell through the hole above, with blue lines rushing past.
+    start(num, clarity, drop = false) {
       S.clarity = clarity;
       build(num);
-      Object.assign(S, { active: true, danger: 0, t: 0, dive: NR.diveTime, seen: false, stepT: 0, stun: 0, immune: 0, over: false, timer: 0 });
-      camera.position.set(S.x, NR.eyeHeight, S.z);
+      Object.assign(S, { active: true, danger: 0, t: 0, dive: NR.diveTime, fall: 0, seen: false, stepT: 0, stun: 0, immune: 0, shake: 0, over: false, timer: 0 });
+      camera.position.set(S.x, drop ? 4 : NR.eyeHeight, S.z);
+      if (drop) streaks.userData.rush(NR.diveTime);
     },
     stop() { S.active = false; },
     setClarity(c) { S.clarity = c; },
     look(dx, dy) { S.yaw -= dx; S.pitch = Math.max(-1.3, Math.min(1.3, S.pitch - dy)); },
+    shake() { S.shake = NR.shake.time; },
     addDanger(amount) { S.danger = Math.min(1, S.danger + amount); },
 
     // E: knock out a bot from behind, crack the hole's lock, zap the bugs, or put out the bowl.
     interact() {
+      if (S.over) return null;                                       // already caught
       const b = victim();
-      if (b) { b.dead = true; b.obj.userData.setDown(true); b.cone.visible = false; return { type: 'takedown' }; }
+      if (b) {
+        b.dead = true; b.obj.userData.setDown(true); b.cone.visible = false;
+        burst('hit', b.x, 1.1, b.z);
+        burst('dust', b.x, 0.1, b.z, { wait: 0.25 });                // as it lands on its back
+        for (const wait of [0.3, 0.7, 1.2, 1.9]) burst('zap', b.x, 1.1, b.z, { wait });
+        return { type: 'takedown' };
+      }
       const h = S.hole;
       if (near(h, NR.useReach) && h.ready && !h.open && S.F.puzzle != null) return { type: 'node', node: h };
       if (S.power && near(S.power) && S.power.cd <= 0) {
@@ -495,7 +589,10 @@ export function createNetrunner() {
         for (const bug of S.bugs) {
           if (dist(bug.x, bug.z, S.power.x, S.power.z) > NR.power.radius) continue;
           bug.stun = NR.power.stun; bug.obj.userData.setStunned(true);
+          burst('zap', bug.x, 0.7, bug.z);
         }
+        const from = new THREE.Vector3(S.power.x, 1.4, S.power.z);
+        arcs.userData.strike(S.bugs.filter((bug) => bug.stun > 0).map((bug) => [from, new THREE.Vector3(bug.x, 0.6, bug.z)]));
         return { type: 'zap' };
       }
       if (S.bowl && !S.bowl.used && S.dog.awake && near(S.bowl)) {
@@ -538,6 +635,8 @@ export function createNetrunner() {
         const left = gearsLeft();
         return `The hole is locked. Find ${left} more gear${left === 1 ? '' : 's'}.`;
       }
+      if (nearPit(2.6)) return 'A pit. Fall in and you are back at the start, with more danger.';
+      if (nearButton()) return 'The Publish button. It is still locked.';
       if (S.power && near(S.power)) return S.power.cd > 0 ? `The power box is recharging: ${Math.ceil(S.power.cd)} s` : `${tap} E to zap the flies`;
       if (S.bowl && !S.bowl.used && near(S.bowl)) return S.dog.awake ? `${tap} E to put out the bowl` : 'A dog bowl. Save it for when the Watchdog wakes.';
       if (S.file && !S.file.taken && near(S.file, 2.4)) return 'Walk onto the file to take it';
@@ -546,8 +645,8 @@ export function createNetrunner() {
       return '';
     },
 
-    // One step. input: { fwd, side, turn, sneak, frozen }. Returns events: step, hear, chase, gear, cage, ready, hit,
-    // shot, trap, alarm, win and lose.
+    // One step. input: { fwd, side, turn, sneak, frozen }. Returns events: step, hear, chase, gear, cage, ready, ambush, fall, hit,
+    // shot, trap, alarm, win and lose. hit and shot say where they came from: top (ahead of you), right, bottom or left.
     update(dt, input) {
       const ev = [];
       if (!S.active) return ev;
@@ -555,7 +654,7 @@ export function createNetrunner() {
       S.stun = Math.max(0, S.stun - dt);
       S.immune = Math.max(0, S.immune - dt);
       if (!S.over) {
-        const frozen = input.frozen || S.stun > 0, sneak = !!input.sneak, moving = !frozen && (input.fwd || input.side);
+        const frozen = input.frozen || S.stun > 0 || S.fall > 0, sneak = !!input.sneak, moving = !frozen && (input.fwd || input.side);
         if (!frozen) {
           S.yaw += (input.turn || 0) * NR.keyTurn * dt;
           let f = input.fwd || 0, r = input.side || 0;
@@ -585,6 +684,7 @@ export function createNetrunner() {
         updateBugs(dt, ev);
         updateTurrets(dt, ev);
         updatePickups(ev);
+        updatePit(dt, ev);
         updateDog(dt, ev);
         S.danger = Math.min(1, S.danger);
         if (S.god) {
@@ -595,7 +695,7 @@ export function createNetrunner() {
         else if (!S.seen) S.danger = Math.max(0, S.danger - NR.dangerDecay * dt);
         if (S.hole.open && dist(S.x, S.z, S.hole.x, S.hole.z) < NR.holeReach) ev.push({ type: 'win' });
         if (ev.some((e) => e.type === 'lose' || e.type === 'win')) S.over = true;
-        const eye = sneak ? NR.sneakEye : NR.eyeHeight;
+        const eye = S.fall > 0 ? -4 : sneak ? NR.sneakEye : NR.eyeHeight;
         camera.position.set(S.x, camera.position.y + (eye + (moving ? Math.sin(S.t * 9) * 0.05 : 0) - camera.position.y) * Math.min(1, dt * 12), S.z);
       }
       tint.copy(LANTERN).lerp(DANGER, Math.min(1, S.danger) * 0.8);
@@ -604,7 +704,9 @@ export function createNetrunner() {
       if (S.dive > 0) S.dive = Math.max(0, S.dive - dt);             // the dive into the screen when you jack in
       const k = S.dive / NR.diveTime;
       camera.fov = NR.fov + 90 * k * k;
-      camera.rotation.set(S.pitch, S.yaw, k * k * 0.8);
+      S.shake = Math.max(0, S.shake - dt);
+      const q = (NR.shake.tilt * S.shake) / NR.shake.time;
+      camera.rotation.set(S.pitch + q * Math.sin(S.t * 80), S.yaw + q * Math.cos(S.t * 67), k * k * 0.8);
       camera.updateProjectionMatrix();
       return ev;
     },

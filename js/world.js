@@ -30,6 +30,12 @@ export function rayLength(ax, az, dx, dz, max, boxes) {
   return best;
 }
 
+// Which side of the screen a thing dx, dz away from you is on, when you look along yaw (0 = toward -z).
+export function hitSide(yaw, dx, dz) {
+  const s = Math.sin(yaw), c = Math.cos(yaw), ahead = -s * dx - c * dz, right = c * dx - s * dz;
+  return Math.abs(right) > Math.abs(ahead) ? (right > 0 ? 'right' : 'left') : ahead >= 0 ? 'top' : 'bottom';
+}
+
 // Does the segment a -> b touch the box grown by pad?
 function segHits(ax, az, bx, bz, b, pad) {
   const x1 = b.x1 - pad, x2 = b.x2 + pad, z1 = b.z1 - pad, z2 = b.z2 + pad;
