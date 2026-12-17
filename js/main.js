@@ -10,7 +10,7 @@ import { createWorld, deskSize } from './world.js';
 import { createPuzzle, PUZZLE_RULES } from './puzzle.js';
 import { createNetrunner, NR } from './netrunner.js';
 import { floorForStage } from './floors.js';
-import { unlockAudio, setVolume, sfx, speak, hush } from './audio.js';
+import { unlockAudio, setVolume, sfx, speak, hush, setMusicVolume, music, loadSong, restartSong, stopMusic } from './audio.js';
 import { createCutscene } from './cutscene.js';
 
 const TEXT = LEVEL.text;
@@ -63,6 +63,17 @@ const ENDINGS = {
     question: 'When did you stop deciding for yourself?',
   },
 };
+// The end credits: a heading, then its lines.
+const CREDITS = [
+  ['A game by', 'The Rat Runner team'],
+  ['Code and story', 'Made together with AI:', 'Claude Code, by Anthropic', 'the OpenCode game team'],
+  ['Characters', 'Modelled with Tripo'],
+  ['School', 'Modelled with sculta'],
+  ['Music', 'Made with Google AI'],
+  ['Built with', 'Three.js'],
+  ['Letters', 'Handjet', 'Pixelify Sans'],
+  ['Look inspired by', 'gridbasedfps by maeli'],
+];
 const PUZZLE_HELP = 'squares to link 3 in a row. Each square shows its chance of working. Red squares are risky.';
 const AI_LINES = [
   'There. I did it for you. Easier, isn\'t it?',
@@ -306,7 +317,8 @@ function start() {
     keys.add(e.code);
     if (e.repeat) return;
     const go = e.code === 'Enter' || e.code === 'Space';
-    if (G.mode === 'cutscene') { if (e.code === 'Escape') cutscene.stop(); }
+    if (G.mode === 'cutscene') { if (e.code === 'Escape') cutscene.stop(true); }
+    else if (G.mode === 'credits') { if (e.code === 'Escape') endCredits(); }
     else if (G.mode === 'start' || G.mode === 'pause') menuKey(e, go && !onControl);
     else if (G.mode === 'caught' && (go || e.code === 'KeyR')) beginGame(true);
     else if (G.mode === 'end' && go) beginGame(false);
@@ -335,7 +347,7 @@ function start() {
     canvas.classList.remove('dragging');
   }
   window.addEventListener('blur', releaseAll);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseAll(); stopMusic(); } });
 
   // ---------------------------------------------------------------- screens and chat
   const hud = $('hud'), hackEl = $('hack'), gridEl = $('grid'), chatEl = $('chat'), promptEl = $('prompt');
@@ -349,7 +361,8 @@ function start() {
   onClick('btnHowBack', () => showScreen(home()));
   onClick('btnSetBack', () => showScreen(home()));
   onClick('btnStart', newGame);
-  onClick('btnSkipCut', () => cutscene.stop());
+  onClick('btnSkipCut', () => cutscene.stop(true));
+  onClick('btnSkipCredits', () => endCredits());
   function menuKey(e, go) {                                        // title menu and pause menu: arrows walk it, Esc goes back
     const paused = G.mode === 'pause', list = $(home());
     if (paused && !list.hidden && (go || e.code === 'Escape' || e.code === 'KeyP')) { resumeGame(); return; }
@@ -363,7 +376,7 @@ function start() {
 
   // Settings: kept in this browser. Speeds are a percentage of the numbers in SETTINGS.
   const BASE = { mouse: S.mouseSensitivity, touch: S.touchSensitivity, netMouse: S.netLookMouse, netTouch: S.netLookTouch };
-  const saved = { volume: 100, look: 100, invertY: false };
+  const saved = { volume: 100, music: 100, look: 100, invertY: false };
   try {
     const old = JSON.parse(localStorage.getItem('leak.settings')) || {};
     for (const k in saved) if (typeof old[k] === typeof saved[k]) saved[k] = old[k];
@@ -375,13 +388,15 @@ function start() {
     SENS = { mouse: S.mouseSensitivity, pen: S.mouseSensitivity, touch: S.touchSensitivity };
     S.invertY = saved.invertY;
     setVolume(saved.volume / 100);
+    setMusicVolume(saved.music / 100);
+    $('musicText').textContent = `${saved.music}%`;
     $('volumeText').textContent = `${saved.volume}%`;
     $('lookText').textContent = `${saved.look}%`;
   }
-  $('setVolume').value = saved.volume; $('setLook').value = saved.look; $('setInvert').checked = saved.invertY;
+  $('setVolume').value = saved.volume; $('setMusic').value = saved.music; $('setLook').value = saved.look; $('setInvert').checked = saved.invertY;
   applySettings();
   $('settings').addEventListener('input', () => {
-    Object.assign(saved, { volume: +$('setVolume').value, look: +$('setLook').value, invertY: $('setInvert').checked });
+    Object.assign(saved, { volume: +$('setVolume').value, music: +$('setMusic').value, look: +$('setLook').value, invertY: $('setInvert').checked });
     applySettings();
     try { localStorage.setItem('leak.settings', JSON.stringify(saved)); } catch (e) { /* private window: not kept */ }
   });
@@ -474,15 +489,43 @@ function start() {
   // From the menu: the opening cutscene first, then the game. "Try again" and "Play again" go straight to the game.
   function newGame() {
     resetLevel();
-    showScreen(null);
-    hud.hidden = true;
-    G.mode = 'cutscene';
-    cutscene.play();
+    playFilm('intro', () => beginGame(false, true));
   }
+  function playFilm(name, done) {
+    G.mode = 'cutscene';
+    G.film = name;
+    hud.hidden = true;
+    showScreen(null);
+    cutscene.play(name, done);
+  }
+  // The credits roll over a black screen, then done() shows the last screen.
+  let afterCredits = null;
+  function rollCredits(done) {
+    const roll = $('creditRoll'), add = (tag, text, cls = '') => {
+      const el = document.createElement(tag);
+      el.textContent = text; el.className = cls;
+      roll.append(el);
+      return el;
+    };
+    roll.textContent = '';
+    add('h1', '').append(...['R', 'at ', 'R', 'unner'].map((s, i) => { if (i % 2) return s; const b = document.createElement('b'); b.textContent = s; return b; }));
+    for (const [head, ...lines] of CREDITS) { add('h3', head); for (const l of lines) add('p', l); }
+    add('p', 'Thank you for playing. Keep asking questions.', 'last');
+    G.mode = 'credits';
+    afterCredits = done;
+    $('credits').hidden = false;                                   // showing it starts the animation from the beginning
+  }
+  function endCredits() {
+    if (G.mode !== 'credits') return;
+    $('credits').hidden = true;
+    afterCredits();
+  }
+  $('creditRoll').addEventListener('animationend', endCredits);
 
   function beginGame(retry, afterCutscene = false) {
     // A retry starts at your last checkpoint and keeps what you found, opened doors and clarity.
     const files = retry ? G.files : 0;
+    if (!retry) restartSong('ingame');
     if (retry) resetLevel(files, G.clarity, G.aiUsed, G.place, G.depth); else resetLevel();
     showScreen(null);
     hud.hidden = false;
@@ -801,26 +844,24 @@ function start() {
   }
   function caught() {
     leaveHack();
-    G.mode = 'caught';
+    hush();
     sfx.caught();
     $('caughtText').textContent = G.files || G.place ? TEXT.caught : TEXT.caughtFirst;
-    showScreen('caught');
+    const again = () => { G.mode = 'caught'; hud.hidden = false; showScreen('caught'); };
+    playFilm('caught', (skipped) => (skipped ? again() : rollCredits(again)));      // one Skip takes you back to "Try again"
   }
   function chooseEnding(kind) {
     if (G.mode !== 'choice') return;
-    G.mode = 'end';
     const e = ENDINGS[kind];
     $('endTitle').textContent = e.title;
     $('endText').textContent = e.text;
     $('endQuestion').textContent = e.question;
-    hud.hidden = true;
-    sfx.ending(kind !== 'delete');
-    showScreen('ending');
+    playFilm(kind, () => rollCredits(() => { G.mode = 'end'; showScreen('ending'); }));
   }
   function escaped() {
     G.mode = 'choice';
+    restartSong('ending');
     if (G.clarity <= 0) { chooseEnding('ghost'); return; }       // no clarity left: Ghost decides for you
-    sfx.choice();
     showScreen('choice');
   }
 
@@ -1179,7 +1220,6 @@ function start() {
     scene, sun, player, guards, cams, start: LEVEL.stageStarts[0], fitCone,
     showAll: () => [...guards, ...cams, ...terminals, ...stairs].forEach((o) => setSeen(o.obj, true)),
     gameView: () => ({ position: camera.position, target: camTarget }),       // resetLevel has already placed it at the gate
-    onEnd: () => beginGame(false, true),
   });
 
   resetLevel();
@@ -1190,12 +1230,23 @@ function start() {
   $('btnNew').textContent = 'New Game';
   setTimeout(() => { if (G.mode === 'start') renderer.compileAsync(scene, camera).catch(() => {}); }, 100);   // get the materials ready while you read the menu
 
+  // Which song belongs to what is happening. None in the menu, the opening cutscene and when you are caught.
+  function updateMusic() {
+    if (document.hidden) return;
+    if (G.mode === 'play' || G.mode === 'pause') {
+      music('ingame', G.mode === 'pause' ? 0.4 : 1);
+      if (G.hunt) loadSong('ending');                                 // you have everything: get the last song ready
+    } else if (G.mode === 'credits' && G.film === 'caught') music('ingame', 0.6);
+    else music(['choice', 'end', 'credits'].includes(G.mode) || (G.mode === 'cutscene' && G.film in ENDINGS) ? 'ending' : null);
+  }
+
   let last = performance.now(), drawn = 0;
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(Math.max(0, (now - last) / 1000), S.maxStep);
     const cutDt = Math.min(0.5, Math.max(0, (now - last) / 1000));
     last = now;
-    if (G.mode === 'start') return;                                   // the menu covers everything: nothing to draw
+    updateMusic();
+    if (G.mode === 'start' || G.mode === 'credits') return;                                   // the menu covers everything: nothing to draw
     if (G.mode === 'cutscene') {                                      // its own clock: 60 seconds also on a slow computer
       placeCamera();
       cutscene.update(cutDt);

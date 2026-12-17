@@ -90,6 +90,12 @@
     <button id="btnSkipCut" type="button">Skip (Esc)</button>
   </div>
 
+  <!-- End credits: the text is CREDITS in js/main.js -->
+  <div id="credits" hidden>
+    <div id="creditRoll"></div>
+    <button id="btnSkipCredits" type="button">Skip (Esc)</button>
+  </div>
+
   <!-- Screens -->
   <div id="menu" class="screen titleback">
     <div class="stage">
@@ -107,6 +113,7 @@
     <div class="card">
       <h2>Settings</h2>
       <label>Sound <input id="setVolume" type="range" min="0" max="100" step="5"> <output id="volumeText"></output></label>
+      <label>Music <input id="setMusic" type="range" min="0" max="100" step="5"> <output id="musicText"></output></label>
       <label>Look speed <input id="setLook" type="range" min="25" max="200" step="5"> <output id="lookText"></output></label>
       <label>Flip up and down <input id="setInvert" type="checkbox"></label>
       <button id="btnSetBack" type="button" class="big">Back</button>

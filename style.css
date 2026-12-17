@@ -690,7 +690,7 @@ button.alt {
   color: #ffd792;
 }
 
-#btnSkipCut {
+#btnSkipCut, #btnSkipCredits {
   position: absolute;
   right: 14px;
   bottom: calc(6vh - 18px);
@@ -699,6 +699,42 @@ button.alt {
   background: none;
   border-color: #323134;
 }
+
+/* ---------- end credits ---------- */
+
+#credits {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #090a0d;
+  z-index: 4;
+}
+
+#creditRoll {
+  position: absolute;
+  top: 100%;
+  left: 5vw;
+  right: 5vw;
+  text-align: center;
+  font-size: clamp(18px, 3.2vh, 28px);
+  line-height: 1.5;
+  color: #fff;
+  animation: roll 30s linear forwards;
+}
+
+/* From below the screen until the last line has left at the top. */
+@keyframes roll { to { transform: translateY(calc(-100% - 100vh)); } }
+
+#creditRoll h1 {
+  margin: 0 0 12vh;
+  font: 600 min(18vw, 20vh) / 1 'Handjet', 'Pixelify Sans', monospace;
+  text-transform: uppercase;
+}
+
+#creditRoll h1 b { font-weight: inherit; color: #ffd792; }
+#creditRoll h3 { margin: 6vh 0 0; font-size: 0.75em; font-weight: 400; letter-spacing: 2px; color: #d1b488; }
+#creditRoll p { margin: 0; }
+#creditRoll .last { margin-top: 16vh; color: #d1b488; }
 
 /* ---------- pause menu: same look as the title menu, over the game ---------- */
 

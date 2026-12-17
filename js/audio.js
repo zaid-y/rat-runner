@@ -1,10 +1,12 @@
 // Leak: simple sounds made in code with Web Audio. Nothing plays until the first key press or click.
-let ctx = null, out = null, noiseBuf = null, volume = 1;
+let ctx = null, out = null, noiseBuf = null, volume = 1, musicVolume = 1;
 
 export function setVolume(v) {                    // 0 = silent, 1 = full
   volume = v;
   if (out) out.gain.value = 0.4 * volume;
 }
+
+export function setMusicVolume(v) { musicVolume = v; }     // the same, for the songs only
 
 export function unlockAudio() {
   try {
@@ -53,6 +55,42 @@ function noise(dur, vol, freq) {
   src.connect(f).connect(g).connect(out);
   src.start(t);
   src.stop(t + dur + 0.05);
+}
+
+// Songs, from the music folder. level: the files are loud, so the one under the game is turned down until you can still
+// hear voices and footsteps. A song is only downloaded when it is needed.
+const SONGS = {
+  ingame: { file: 'ingame.mp3', level: 0.1, loop: true },
+  ending: { file: 'ending.mp3', level: 0.4, loop: false },
+};
+const FADE = 0.4;                                 // how gently a song changes loudness, in seconds
+
+export function loadSong(name) {
+  const s = SONGS[name];
+  if (s.el || !ready()) return;
+  s.el = new Audio(new URL(`../music/${s.file}`, import.meta.url).href);
+  s.el.preload = 'auto';
+  s.el.loop = s.loop;
+  s.gain = ctx.createGain();
+  s.gain.gain.value = 0;
+  ctx.createMediaElementSource(s.el).connect(s.gain).connect(ctx.destination);
+}
+// Call it all the time with the song that should be heard now (null = none) and how loud (0 to 1). The others fade out
+// and stop. A song goes on where it stopped, unless restartSong() was called.
+export function music(name, loud = 1) {
+  if (!ready()) return;
+  if (name) loadSong(name);
+  for (const [key, s] of Object.entries(SONGS)) {
+    if (!s.el) continue;
+    const goal = key === name ? s.level * loud * volume * musicVolume : 0;
+    if (goal !== s.goal) { s.goal = goal; s.gain.gain.setTargetAtTime(goal, ctx.currentTime, FADE); s.quietAt = ctx.currentTime + FADE * 5; }
+    if (key === name) { if (!s.on) { s.on = true; s.el.play().catch(() => {}); } }       // a missing file: the game stays silent
+    else if (s.on && ctx.currentTime > s.quietAt) { s.on = false; s.el.pause(); }
+  }
+}
+export function restartSong(name) { const s = SONGS[name]; if (s.el) s.el.currentTime = 0; }
+export function stopMusic() {                     // at once, without fading: the page is hidden
+  for (const s of Object.values(SONGS)) if (s.on) { s.on = false; s.el.pause(); }
 }
 
 // Voices: nobody says real words, everyone goes "bip pip pip" while their text appears. Each speaker has a pitch (Hz),
@@ -116,5 +154,4 @@ export const sfx = {
   siren: () => tone(660, 0.5, 'sawtooth', 0.05, 990),
   caught: () => { tone(420, 0.6, 'sawtooth', 0.2, 90); tone(300, 0.7, 'square', 0.1, 70, 0.1); },
   choice: () => [392, 494, 587].forEach((f, i) => tone(f, 0.5, 'triangle', 0.12, 0, i * 0.05)),
-  ending: (leak) => (leak ? [523, 659, 784, 988] : [440, 392, 330, 262]).forEach((f, i) => tone(f, 0.6, 'sine', 0.14, 0, i * 0.22)),
 };
