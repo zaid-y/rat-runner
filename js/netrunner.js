@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import {
   createRoundFloor, createWall, createScreen, createGear, createHole, createCaptchaBot, createIdsEye, createBelt,
   createFirewall, createFly, createPowerBox, createTurret, createCage, createMouseTrap, createWatchdog,
-  createBowl, createVisionCone, PALETTE, LIGHT, CONE_RAYS,
+  createBowl, createVisionCone, createGun, PALETTE, LIGHT, CONE_RAYS,
 } from './art.js';
 import { rayLength } from './world.js';
 import { FLOORS } from './floors.js';
@@ -28,6 +28,9 @@ export const NR = {
   trap: { hit: 0.5, stun: 1, reach: 0.8 },
   dog: { speed: 3.5, catch: 1, time: 30, distract: 5, radius: 0.6 },
   ghost: { time: 4, rest: 10, throw: 9, draws: 14 },                    // Q: Ghost draws them away
+  // The gun (Lead's numbers): 4 shots a second, instant hit, 25 m, walls block shots, each shot adds 3% danger.
+  // Hits to kill per enemy; the Watchdog cannot die, but 5 hits stun it for 3 s.
+  gun: { cooldown: 0.25, range: 25, noise: 0.03, hp: { bot: 2, eye: 3, fly: 1, turret: 3 }, dogHits: 5, dogStun: 3 },
   fov: 75, diveTime: 1, fogNear: 9, fogFar: 30,
 };
 const R90 = Math.PI / 2, CELL = 0.5;
@@ -55,9 +58,12 @@ export function createNetrunner() {
   const trailMat = new THREE.MeshBasicMaterial({ color: PALETTE.lantern, transparent: true, opacity: 0.7, fog: false });
   const paperMat = new THREE.MeshBasicMaterial({ color: PALETTE.lantern });
   const paperGeo = new THREE.BoxGeometry(0.4, 0.03, 0.5);
+  // The gun rides on the camera, low on the right.
+  const gun = createGun();
+  camera.add(gun);
 
   const S = { active: false, num: 6, F: null, group: null, x: 0, z: 0, yaw: 0, pitch: 0, danger: 0, t: 0, dive: 0,
-    seen: false, stepT: 0, stun: 0, immune: 0, over: false, clarity: 3, timer: 0,
+    seen: false, stepT: 0, stun: 0, immune: 0, over: false, clarity: 3, timer: 0, gunCd: 0, kills: 0,
     solids: [], sight: [], pad: [], walk: 13, nav: null,
     gears: [], hole: null, bots: [], eyes: [], belts: [], fires: [], bugs: [], power: null, turrets: [], traps: [],
     file: null, dog: null, bowl: null, trail: [], decoy: null, ghostCd: 0 };
@@ -316,6 +322,7 @@ export function createNetrunner() {
   function updateEyes(dt) {
     const I = NR.ids;
     for (const e of S.eyes) {
+      if (e.dead) continue;
       e.angle = e.face + I.swing * Math.sin((S.t * 2 * Math.PI) / I.period + e.phase);   // one 90 degree sweep every 4 s
       if (S.decoy) e.angle = Math.atan2(S.decoy.x - e.x, S.decoy.z - e.z);               // everything stares at Ghost
       e.sees = canSee(e.x, e.z, e.angle, I.view, I.half, S.x, S.z);
@@ -342,6 +349,7 @@ export function createNetrunner() {
   function updateBugs(dt, ev) {
     const Bg = NR.bug;
     for (const b of S.bugs) {
+      if (b.dead) continue;
       if (b.stun > 0) { b.stun -= dt; if (b.stun <= 0) b.obj.userData.setStunned(false); continue; }
       const d = dist(b.x, b.z, S.x, S.z);
       if (b.recoil > 0) {                                            // backs off after a bite
@@ -366,6 +374,7 @@ export function createNetrunner() {
     }
     for (let i = 0; i < S.bugs.length; i++) for (let j = i + 1; j < S.bugs.length; j++) {   // keep the swarm from stacking
       const a = S.bugs[i], c = S.bugs[j], dx = c.x - a.x, dz = c.z - a.z, d = Math.hypot(dx, dz);
+      if (a.dead || c.dead) continue;
       if (d < 0.6 && d > 1e-4) { const k = (0.6 - d) / 2 / d; a.x -= dx * k; a.z -= dz * k; c.x += dx * k; c.z += dz * k; }
     }
     if (S.power) {
@@ -376,6 +385,7 @@ export function createNetrunner() {
   function updateTurrets(dt, ev) {
     const Tr = NR.turret;
     for (const t of S.turrets) {
+      if (t.dead) continue;
       const sweep = t.face + Tr.swing * Math.sin((S.t * 2 * Math.PI) / Tr.period);
       const want = S.decoy ? Math.atan2(S.decoy.x - t.x, S.decoy.z - t.z) : t.sees ? Math.atan2(S.x - t.x, S.z - t.z) : sweep;   // locks on to you while it can see you
       t.angle += Math.max(-Tr.turn * dt, Math.min(Tr.turn * dt, wrap(want - t.angle)));
@@ -432,6 +442,11 @@ export function createNetrunner() {
     S.timer -= dt;
     g.obj.userData.setTime(S.timer);
     if (S.timer <= 0) { ev.push({ type: 'lose', why: 'time' }); return; }
+    if (g.stun > 0) {                                                // shot 5 times: it stands dazed for a moment
+      g.stun -= dt;
+      if (g.stun <= 0) { g.obj.userData.setStunned(false); g.next = null; }
+      return;
+    }
     if (g.distract > 0) {
       if (goTo(g, S.bowl.x, S.bowl.z + 0.9, D.speed, dt, D.radius)) {
         if (!g.eating) { g.eating = true; g.obj.userData.setDistracted(true); }
@@ -460,6 +475,77 @@ export function createNetrunner() {
     S.trail.forEach((m, i) => { m.visible = i < k; });
   }
 
+  // ---------------------------------------------------------------- the gun
+  // One instant shot straight down the middle of the view. It stops at the first wall, screen, block or the floor;
+  // otherwise it hits the nearest enemy whose body box the line passes through. Boxes come from each enemy's model,
+  // without its vision cone, so they fit the 3D models and the block fallbacks alike.
+  const ray = new THREE.Ray(), hitBox = new THREE.Box3(), partBox = new THREE.Box3(), hitAt = new THREE.Vector3(), endAt = new THREE.Vector3();
+  // Only the parts you can actually see count: hidden parts (a muzzle flash between shots) and see-through effects
+  // that do not hide what is behind them (the turret's laser, vision cones) are left out.
+  function addParts(node) {
+    if (!node.visible || node.isLight || node.name === 'visionCone') return;
+    const m = node.material;
+    const effect = m && (Array.isArray(m) ? m.every((x) => x.transparent && !x.depthWrite) : m.transparent && !m.depthWrite);
+    if (node.isMesh && !effect && node.geometry) {
+      if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
+      hitBox.union(partBox.copy(node.geometry.boundingBox).applyMatrix4(node.matrixWorld));
+    }
+    for (const c of node.children) addParts(c);
+  }
+  function bodyBox(obj) {
+    hitBox.makeEmpty();
+    obj.updateWorldMatrix(true, true);
+    for (const c of obj.children) addParts(c);
+    return hitBox;
+  }
+  function shoot(ev) {
+    const G2 = NR.gun;
+    // Aim from the current look angles, not the camera's last drawn frame, so a quick flick of the mouse never
+    // sends the shot where you were looking a moment ago.
+    ray.origin.copy(camera.position);
+    const cp = Math.cos(S.pitch);
+    ray.direction.set(-Math.sin(S.yaw) * cp, Math.sin(S.pitch), -Math.cos(S.yaw) * cp);
+    const o = ray.origin, d = ray.direction;
+    // How far until the shot meets a wall (walls count from floor to top, as for sight) or the floor.
+    let stop = G2.range;
+    const flat = Math.hypot(d.x, d.z);
+    if (flat > 1e-6) stop = Math.min(stop, rayLength(o.x, o.z, d.x / flat, d.z / flat, G2.range * flat, S.sight) / flat);
+    if (d.y < -1e-6) stop = Math.min(stop, -o.y / d.y);
+    const enemies = [
+      ...S.bots.filter((e) => !e.dead).map((e) => ['bot', e]), ...S.eyes.filter((e) => !e.dead).map((e) => ['eye', e]),
+      ...S.bugs.filter((e) => !e.dead).map((e) => ['fly', e]), ...S.turrets.filter((e) => !e.dead).map((e) => ['turret', e]),
+      ...(S.dog ? [['dog', S.dog]] : []),
+    ];
+    let best = null, bestT = stop;
+    for (const [kind, e] of enemies) {
+      const box = bodyBox(e.obj);
+      if (box.isEmpty() || !ray.intersectBox(box, hitAt)) continue;
+      const t = hitAt.distanceTo(o);
+      if (t < bestT) { bestT = t; best = [kind, e, hitAt.clone()]; }
+    }
+    endAt.copy(o).addScaledVector(d, best ? bestT : stop);
+    gun.userData.fire(endAt);
+    S.danger = Math.min(1, S.danger + G2.noise);                     // gunfire is loud
+    ev.push({ type: 'shoot' });
+    if (!best) return;
+    const [kind, e, point] = best;
+    if (kind === 'dog') {
+      e.obj.userData.hit(point);
+      if (e.stun > 0) return;
+      e.hits = (e.hits || 0) + 1;
+      if (e.hits >= G2.dogHits) { e.hits = 0; e.stun = G2.dogStun; e.obj.userData.setStunned(true); ev.push({ type: 'dogStun' }); }
+      else ev.push({ type: 'hitEnemy' });
+      return;
+    }
+    e.hp = (e.hp ?? G2.hp[kind]) - 1;
+    if (e.hp > 0) { e.obj.userData.hit(point); ev.push({ type: 'hitEnemy' }); return; }
+    e.dead = true;
+    e.sees = false;
+    e.obj.userData.die();
+    S.kills++;
+    ev.push({ type: 'kill', kind });
+  }
+
   const near = (o, r = NR.useReach) => o && dist(S.x, S.z, o.x, o.z) < r;
   const nextGoal = () => S.gears.find((g) => !g.got && !(g.cage && g.cageBox)) || (S.file && !S.file.taken ? S.file : S.hole);
   const gearsLeft = () => S.gears.filter((g) => !g.got).length;
@@ -477,7 +563,7 @@ export function createNetrunner() {
     start(num, clarity) {
       S.clarity = clarity;
       build(num);
-      Object.assign(S, { active: true, danger: 0, t: 0, dive: NR.diveTime, seen: false, stepT: 0, stun: 0, immune: 0, over: false, timer: 0, decoy: null, ghostCd: 0 });
+      Object.assign(S, { active: true, danger: 0, t: 0, dive: NR.diveTime, seen: false, stepT: 0, stun: 0, immune: 0, over: false, timer: 0, decoy: null, ghostCd: 0, gunCd: 0 });
       camera.position.set(S.x, NR.eyeHeight, S.z);
     },
     stop() { S.active = false; },
@@ -495,7 +581,7 @@ export function createNetrunner() {
         S.power.cd = NR.power.recharge;
         S.power.obj.userData.zap(NR.power.radius);
         for (const bug of S.bugs) {
-          if (dist(bug.x, bug.z, S.power.x, S.power.z) > NR.power.radius) continue;
+          if (bug.dead || dist(bug.x, bug.z, S.power.x, S.power.z) > NR.power.radius) continue;
           bug.stun = NR.power.stun; bug.obj.userData.setStunned(true);
         }
         return { type: 'zap' };
@@ -547,7 +633,7 @@ export function createNetrunner() {
     },
     status() {
       if (S.seen) return ['Seen!', 'seen'];
-      if ((S.dog && S.dog.awake && S.dog.distract <= 0) || S.bots.some((b) => !b.dead && b.mood === 'chase')) return ['CHASED', 'hunt'];
+      if ((S.dog && S.dog.awake && S.dog.distract <= 0 && !(S.dog.stun > 0)) || S.bots.some((b) => !b.dead && b.mood === 'chase')) return ['CHASED', 'hunt'];
       if (S.bots.some((b) => !b.dead && b.mood === 'search')) return ['Searching', 'search'];
       return ['Hidden', ''];
     },
@@ -569,8 +655,8 @@ export function createNetrunner() {
       return '';
     },
 
-    // One step. input: { fwd, side, turn, run, frozen }. Returns events: step, hear, chase, gear, cage, ready, hit,
-    // shot, trap, alarm, win and lose.
+    // One step. input: { fwd, side, turn, run, fire, frozen }. Returns events: step, hear, chase, gear, cage, ready,
+    // hit, shot, trap, alarm, shoot, hitEnemy, kill, dogStun, win and lose.
     update(dt, input) {
       const ev = [];
       if (!S.active) return ev;
@@ -593,6 +679,14 @@ export function createNetrunner() {
           // Small steps, so even a slow frame can never jump past half a wall.
           const steps = Math.max(1, Math.ceil(Math.hypot(mx, mz) / NR.maxStep));
           for (let s = 0; s < steps; s++) { S.x += mx / steps; S.z += mz / steps; collide(S, NR.radius); }
+        }
+        S.gunCd = Math.max(0, S.gunCd - dt);                          // hold the trigger: at most 4 shots a second
+        if (input.fire && !frozen && S.dive <= 0.2 && S.gunCd <= 0) {
+          S.gunCd = NR.gun.cooldown;
+          camera.position.set(S.x, camera.position.y, S.z);          // bring the camera to this frame first, so the
+          camera.rotation.set(S.pitch, S.yaw, camera.rotation.z);    // shot and its tracer start where you look now
+          camera.updateMatrixWorld();
+          shoot(ev);
         }
         if (moving && run) {                                          // loud footsteps: bots close by come to look
           S.stepT -= dt;
@@ -623,6 +717,7 @@ export function createNetrunner() {
       }
       tint.copy(LANTERN).lerp(DANGER, Math.min(1, S.danger) * 0.8);
       lantern.color.copy(tint);
+      gun.visible = !input.frozen && S.dive < 0.3;                   // hidden during the dive and while a puzzle is open
       drawTrail();
       if (S.dive > 0) S.dive = Math.max(0, S.dive - dt);             // the dive into the screen when you jack in
       const k = S.dive / NR.diveTime;

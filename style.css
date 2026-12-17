@@ -505,6 +505,40 @@ body.hacking #touch {
   touch-action: none;
 }
 
+/* Inside the server: a FIRE button above the E button (touch only), and a small crosshair in the middle. */
+#btnFire {
+  display: none;
+  position: absolute;
+  right: 28px;
+  bottom: 134px;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  font-size: 18px;
+  color: #c0584a;
+  border-color: #823b32;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+body.net #btnFire { display: block; }
+
+#crosshair {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  background:
+    linear-gradient(#d1b488, #d1b488) center / 2px 14px no-repeat,
+    linear-gradient(#d1b488, #d1b488) center / 14px 2px no-repeat;
+  opacity: 0.8;
+}
+
+body.net:not(.hacking) #crosshair { display: block; }
+
 .touchonly {
   display: none;
 }

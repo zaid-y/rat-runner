@@ -240,7 +240,10 @@ function start() {
     if (e.pointerType === 'touch') useTouch();
     if (e.pointerType === 'mouse' && (drag || (e.button !== 0 && e.button !== 2))) return;
     e.preventDefault();
-    if (pointerLocked()) return;                                   // already looking around: nothing to drag
+    if (pointerLocked()) {                                         // already looking around: nothing to drag
+      if (G.inNet && G.mode === 'play' && !G.hack && e.pointerType === 'mouse' && e.button === 0) G.fireHeld = true;   // the left button shoots
+      return;
+    }
     if (G.inNet && G.mode === 'play' && !G.hack && e.pointerType === 'mouse') lockPointer();   // click to look around
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* the mouse is about to be locked: no capture needed */ }
@@ -275,13 +278,24 @@ function start() {
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', endPointer);
   canvas.addEventListener('lostpointercapture', endPointer);
-  window.addEventListener('mousemove', (e) => {                    // mouse look while the pointer is locked
-    if (G.inNet && G.mode === 'play' && !G.hack && pointerLocked()) nr.look(e.movementX * S.netLookMouse, (S.invertY ? -1 : 1) * e.movementY * S.netLookMouse);
+  // Mouse look and letting go of the trigger use pointer events: the button press above cancels the browser's
+  // default action, and browsers then hold back the matching mouse events until the button is up.
+  document.addEventListener('pointermove', (e) => {                // mouse look while the pointer is locked
+    if (e.pointerType !== 'mouse' || !(G.inNet && G.mode === 'play' && !G.hack && pointerLocked())) return;
+    nr.look(e.movementX * S.netLookMouse, (S.invertY ? -1 : 1) * e.movementY * S.netLookMouse);
   });
+  // Let go of the trigger. While another button is still down, the browser reports it as a move, not as "up".
+  const letGo = (e) => { if (e.pointerType === 'mouse' && !(e.buttons & 1)) G.fireHeld = false; };
+  document.addEventListener('pointerup', letGo);
+  document.addEventListener('pointermove', letGo);
+  document.addEventListener('pointercancel', () => { G.fireHeld = false; });
+  document.addEventListener('pointerlockchange', () => { if (!pointerLocked()) G.fireHeld = false; });
 
   // ---------------------------------------------------------------- touch stick, E button and code buttons
-  const stick = $('stick'), knob = $('knob'), btnE = $('btnE');
-  let joy = null;
+  const stick = $('stick'), knob = $('knob'), btnE = $('btnE'), btnFire = $('btnFire');
+  let joy = null, touchFire = false;
+  btnFire.addEventListener('pointerdown', (e) => { e.preventDefault(); unlockAudio(); touchFire = true; });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) btnFire.addEventListener(ev, () => { touchFire = false; });
   function moveJoy(e) {
     const r = stick.getBoundingClientRect(), max = r.width / 2;
     let dx = e.clientX - (r.left + max), dy = e.clientY - (r.top + max);
@@ -308,7 +322,7 @@ function start() {
 
   // ---------------------------------------------------------------- keyboard
   const keys = new Set();
-  const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'KeyX', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+  const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'KeyX', 'KeyF', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
   const MOVE_CURSOR = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
   window.addEventListener('keydown', (e) => {
     unlockAudio();
@@ -344,9 +358,9 @@ function start() {
     }
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
-  const releaseMoveKeys = () => { keys.clear(); endJoy(); };
+  const releaseMoveKeys = () => { keys.clear(); endJoy(); G.fireHeld = false; touchFire = false; };
   function releaseAll() {
-    keys.clear(); pointers.clear(); drag = null; pinch = null; endJoy();
+    keys.clear(); pointers.clear(); drag = null; pinch = null; endJoy(); G.fireHeld = false; touchFire = false;
     canvas.classList.remove('dragging');
   }
   window.addEventListener('blur', releaseAll);
@@ -1422,9 +1436,14 @@ function start() {
     }
     run = staminaRun(dt, run && !!(fwd || side));
     P.noisy = run;
-    const events = nr.update(dt, { fwd, side, turn, run, frozen: !!G.hack });
+    const fire = !G.hack && (G.fireHeld || keys.has('KeyF') || touchFire);
+    const events = nr.update(dt, { fwd, side, turn, run, fire, frozen: !!G.hack });
     for (const e of events) {
       if (e.type === 'step') sfx.step();
+      else if (e.type === 'shoot') sfx.shoot();
+      else if (e.type === 'hitEnemy') sfx.hitEnemy();
+      else if (e.type === 'kill') sfx.kill();
+      else if (e.type === 'dogStun') { sfx.kill(); sayNow('GHOST', 'It is dazed for 3 seconds. Go!'); }
       else if (e.type === 'hear') sfx.hear();
       else if (e.type === 'chase') sfx.alarm();
       else if (e.type === 'gear') sfx.hacked();
@@ -1452,7 +1471,7 @@ function start() {
     const tap = isTouch() ? 'Tap' : 'Press';
     if (!G.hack) {
       prompt = nr.prompt(tap);
-      if (!prompt && !isTouch() && !pointerLocked()) prompt = 'Click to look around, or drag. Esc pauses.';
+      if (!prompt && !isTouch() && !pointerLocked()) prompt = 'Click to look around, or drag. Then click or F to shoot. Esc pauses.';
     }
     if (prompt !== lastPrompt) { promptEl.textContent = prompt; lastPrompt = prompt; }
     for (const q of guards) q.mark.textContent = '';
