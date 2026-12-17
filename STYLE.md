@@ -56,6 +56,7 @@ The mazes inside the computers stay black stone.
    Keep them as 3D models, not flat pictures, because the player must see which way a guard is looking.
    The player (hamster), the guards (police cat), the head of the school (rat in a suit, no bones) and four maze enemies (lizard, cowboy dog, robot fly, man in a suit) are Tripo models in `models/`. They keep their own
    colours, with a 256-pixel picture, hard pixel edges and the same stepped light. The others all have bones, moved by code in `js/art.js`.
+   Ghost is the one exception: a flat face of pale squares (`#e6ecf8`) that always looks at you, because it is made of light.
 7. **Very little on screen.** Thin flat bars at the bottom centre, no boxes or rounded panels.
    Text in a pixel font (Pixelify Sans from Google Fonts, with `monospace` as fallback).
 

@@ -60,6 +60,14 @@ export function createPuzzle(level, rng = Math.random) {
       }
       return { ok, risky: c.risky, won: p.won, alert: ok ? 0 : c.risky ? R.riskyFailAlert : R.failAlert };
     },
+    // Ghost holds a square, once per puzzle: it will work when you press it.
+    held: false,
+    hold(i) {
+      const c = cells[i];
+      if (p.won || p.held || !c || c.state !== 'open') return false;
+      c.chance = 1; c.risky = false; p.held = true;
+      return true;
+    },
     // Clears every square back to open. The risky squares stay where they are.
     reset() { for (const c of cells) c.state = 'open'; p.won = false; p.winLine = null; },
     // Can some line still be finished without a reset?

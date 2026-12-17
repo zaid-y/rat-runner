@@ -140,6 +140,10 @@ export function speak(who, text, { times = speechTimes(text), limit = Infinity, 
 }
 
 export const sfx = {
+  count: (n) => tone([523, 587, 659, 1047][n], n === 3 ? 0.3 : 0.14, 'square', 0.12),      // three, two, one, now
+  plug: () => { noise(0.06, 0.3, 1500); [392, 587, 784, 1175].forEach((f, i) => tone(f, 0.2, 'triangle', 0.14, 0, 0.1 + i * 0.1)); },
+  bell: () => { for (let i = 0; i < 10; i++) tone(i % 2 ? 1500 : 1900, 0.06, 'square', 0.05, 0, i * 0.07); },
+  apart: () => { for (let i = 0; i < 16; i++) tone(500 * 2 ** (((i * 5) % 12) / 12 + i / 12), 0.35, 'sine', 0.06, 0, i * 0.24); },   // Ghost comes apart
   hum: () => { tone(62, 2.6, 'triangle', 0.1); tone(93, 2.6, 'sine', 0.05); },
   beat: () => { tone(72, 0.5, 'sine', 0.4, 40); noise(0.08, 0.15, 300); tone(1180, 0.06, 'square', 0.03, 0, 0.02); },
   loudStep: () => { noise(0.25, 0.7, 900); tone(120, 0.25, 'sine', 0.35, 60); },

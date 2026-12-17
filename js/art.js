@@ -80,6 +80,11 @@
 //   createDeskScreen(p, desk)  a monitor, 0.5 tall, faces +z. p: 'yes' or 'ghost'. desk: puts it on a 0.75 high desk.
 //                              setOn(bool): the picture on or off.
 //
+// GHOST (js/ghost.js). No lights of their own.
+//   createGhost()              the partner: 0.6 wide, made of little squares, faces +z, middle at 0. setApart(k): 0 = whole,
+//                              1 = the squares have drifted up and away.
+//   createBell(), createSocket()   a red bell on a wall, and the network socket that brings Ghost upstairs (setOn(bool)).
+//
 // MODELS: the hamster, the cat guards and the 4 maze enemies load from models/*.glb. If one fails to load (or takes over 10 s), a
 // warning goes to the browser console and that piece uses its old block shape, with the same userData hooks.
 
@@ -1657,9 +1662,42 @@ export function createHead() {
   return root;
 }
 
+export const GHOST_ROWS = ['..XXXXX..', '.XXXXXXX.', '.X..X..X.', '.X..X..X.', '.XXXXXXX.', '.XXXXXXX.', '.X.X.X.X.'];
+export function createGhost() {
+  const spots = [], P = 0.068;
+  GHOST_ROWS.forEach((r, y) => [...r].forEach((c, x) => { if (c === 'X') spots.push([(x - 4) * P, (3 - y) * P]); }));
+  const root = new THREE.InstancedMesh(new THREE.BoxGeometry(P, P, 0.05), glow(0xe6ecf8, { fog: false }), spots.length);
+  root.name = 'ghost';
+  root.frustumCulled = false;
+  const m = new THREE.Matrix4();
+  root.userData.setApart = (k) => {
+    spots.forEach(([x, y], i) => {                                    // one square after the other
+      const go = Math.max(0, Math.min(1, k * 2.2 - (((i * 7) % spots.length) / spots.length) * 1.2)), s = 1 - go;
+      m.makeScale(s, s, s).setPosition(x + Math.sin(i * 2.4) * go * 0.7, y + go * (1.2 + (i % 5) * 0.2), Math.cos(i * 2.4) * go * 0.4);
+      root.setMatrixAt(i, m);
+    });
+    root.instanceMatrix.needsUpdate = true;
+  };
+  root.userData.setApart(0);
+  return root;
+}
+export function createBell() {
+  const root = new THREE.Group();
+  root.add(block(MAZE_MAT.redMetal, 0.34, 0.34, 0.1, 0, 1.6, 0), block(MAT.lantern, 0.12, 0.12, 0.04, 0, 1.6, 0.06, false));
+  return root;
+}
+export function createSocket() {
+  const root = new THREE.Group(), on = glow(PALETTE.info);
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.04), on);
+  lamp.position.set(0, 0.72, 0.19);
+  root.add(block(MAT.cloth, 0.46, 0.95, 0.34, 0, 0.475, 0), lamp);
+  root.userData.setOn = (yes) => on.color.set(yes ? 0xe6ecf8 : PALETTE.info);
+  return root;
+}
+
 const PICTURES = {
   yes: { colour: H_LANTERN, rows: ['X.X.XXX.XXX', 'X.X.X...X..', '.X..XX..XXX', '.X..X.....X', '.X..XXX.XXX'] },
-  ghost: { colour: '#ffffff', rows: ['..XXXXX..', '.XXXXXXX.', '.X..X..X.', '.X..X..X.', '.XXXXXXX.', '.XXXXXXX.', '.X.X.X.X.'] },
+  ghost: { colour: '#ffffff', rows: GHOST_ROWS },
 };
 const pictureMats = {};
 export function createDeskScreen(picture = 'yes', desk = false) {

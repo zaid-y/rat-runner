@@ -27,6 +27,7 @@ export const NR = {
   turret: { view: 12, half: 0.4, swing: 0.7, period: 7, watch: 1, hit: 0.4, cool: 1.5, turn: 2.5 },
   trap: { hit: 0.5, stun: 1, reach: 0.8 },
   dog: { speed: 3.5, catch: 1, time: 30, distract: 5, radius: 0.6 },
+  ghost: { time: 4, rest: 10, throw: 9, draws: 14 },                    // Q: Ghost draws them away
   fov: 75, diveTime: 1, fogNear: 9, fogFar: 30,
 };
 const R90 = Math.PI / 2, CELL = 0.5;
@@ -59,7 +60,7 @@ export function createNetrunner() {
     seen: false, stepT: 0, stun: 0, immune: 0, over: false, clarity: 3, timer: 0,
     solids: [], sight: [], pad: [], walk: 13, nav: null,
     gears: [], hole: null, bots: [], eyes: [], belts: [], fires: [], bugs: [], power: null, turrets: [], traps: [],
-    file: null, dog: null, bowl: null, trail: [] };
+    file: null, dog: null, bowl: null, trail: [], decoy: null, ghostCd: 0 };
 
   // ---------------------------------------------------------------- geometry helpers
   const box = (x, z, hw, hd) => ({ x1: x - hw, x2: x + hw, z1: z - hd, z2: z + hd });
@@ -316,6 +317,7 @@ export function createNetrunner() {
     const I = NR.ids;
     for (const e of S.eyes) {
       e.angle = e.face + I.swing * Math.sin((S.t * 2 * Math.PI) / I.period + e.phase);   // one 90 degree sweep every 4 s
+      if (S.decoy) e.angle = Math.atan2(S.decoy.x - e.x, S.decoy.z - e.z);               // everything stares at Ghost
       e.sees = canSee(e.x, e.z, e.angle, I.view, I.half, S.x, S.z);
       if (e.sees) { S.seen = true; S.danger += NR.seenDanger * dt; }
       e.obj.rotation.y = e.angle;
@@ -375,7 +377,7 @@ export function createNetrunner() {
     const Tr = NR.turret;
     for (const t of S.turrets) {
       const sweep = t.face + Tr.swing * Math.sin((S.t * 2 * Math.PI) / Tr.period);
-      const want = t.sees ? Math.atan2(S.x - t.x, S.z - t.z) : sweep;   // locks on to you while it can see you
+      const want = S.decoy ? Math.atan2(S.decoy.x - t.x, S.decoy.z - t.z) : t.sees ? Math.atan2(S.x - t.x, S.z - t.z) : sweep;   // locks on to you while it can see you
       t.angle += Math.max(-Tr.turn * dt, Math.min(Tr.turn * dt, wrap(want - t.angle)));
       t.sees = canSee(t.x, t.z, t.angle, Tr.view, Tr.half, S.x, S.z);
       t.cool -= dt;
@@ -437,7 +439,7 @@ export function createNetrunner() {
         if ((g.distract -= dt) <= 0) { g.eating = false; g.obj.userData.setDistracted(false); g.next = null; }
       }
     } else {
-      goTo(g, S.x, S.z, D.speed, dt, D.radius);
+      if (S.decoy) goTo(g, S.decoy.x, S.decoy.z, D.speed, dt, D.radius); else goTo(g, S.x, S.z, D.speed, dt, D.radius);
       if (dist(g.x, g.z, S.x, S.z) < D.catch + NR.radius) { ev.push({ type: 'lose', why: 'caught' }); return; }
     }
     g.obj.position.set(g.x, 0, g.z);
@@ -475,7 +477,7 @@ export function createNetrunner() {
     start(num, clarity) {
       S.clarity = clarity;
       build(num);
-      Object.assign(S, { active: true, danger: 0, t: 0, dive: NR.diveTime, seen: false, stepT: 0, stun: 0, immune: 0, over: false, timer: 0 });
+      Object.assign(S, { active: true, danger: 0, t: 0, dive: NR.diveTime, seen: false, stepT: 0, stun: 0, immune: 0, over: false, timer: 0, decoy: null, ghostCd: 0 });
       camera.position.set(S.x, NR.eyeHeight, S.z);
     },
     stop() { S.active = false; },
@@ -512,6 +514,20 @@ export function createNetrunner() {
       if (goal === S.hole && S.hole.ready && !S.hole.open) openHole();
       S.x = goal.x; S.z = goal.z;
     },
+    // Q: Ghost flies ahead, and every bot, eye and turret near it looks at it instead of you. Returns the spot.
+    sendGhost() {
+      if (S.decoy || S.ghostCd > 0) return null;
+      const Gh = NR.ghost, dx = -Math.sin(S.yaw), dz = -Math.cos(S.yaw);
+      const d = Math.max(1, rayLength(S.x, S.z, dx, dz, Gh.throw, S.sight) - 0.8);
+      const r = Math.hypot(S.x + dx * d, S.z + dz * d), k = r > 13 ? 13 / r : 1;                // never past the round wall
+      S.decoy = { x: (S.x + dx * d) * k, z: (S.z + dz * d) * k, t: Gh.time };
+      for (const b of S.bots) {
+        if (b.dead || dist(b.x, b.z, S.decoy.x, S.decoy.z) > Gh.draws) continue;
+        Object.assign(b, { mood: 'search', tx: S.decoy.x, tz: S.decoy.z, wait: NR.bot.search, next: null, sus: 0, lost: NR.bot.loseSight });
+      }
+      return S.decoy;
+    },
+    get ghostRest() { return S.decoy ? 1 : S.ghostCd / NR.ghost.rest; },
     leftNode() {},
     nodeHacked() { openHole(); },
     victim,
@@ -561,6 +577,7 @@ export function createNetrunner() {
       S.t += dt;
       S.stun = Math.max(0, S.stun - dt);
       S.immune = Math.max(0, S.immune - dt);
+      if (S.decoy && (S.decoy.t -= dt) <= 0) { S.decoy = null; S.ghostCd = NR.ghost.rest; } else S.ghostCd = Math.max(0, S.ghostCd - dt);
       if (!S.over) {
         const frozen = input.frozen || S.stun > 0, run = !!input.run, moving = !frozen && (input.fwd || input.side);
         if (!frozen) {

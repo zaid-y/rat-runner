@@ -8,7 +8,7 @@ const w = createWorld(L);
 let bad = 0;
 const fail = (m) => { bad++; console.log('PROBLEM', m); };
 const beside = (t) => [t.x + Math.sin(t.face), t.z + Math.cos(t.face)], ring = (s) => [s.x, s.z + s.d / 2 + 0.8];
-const [card, board, server] = L.terminals.map(beside), [up1, up2, mid2, mid1] = L.stairs.map(ring), gate = L.stageStarts[0], out = [L.exit.x, L.exit.z];
+const [card, board, server] = L.terminals.map(beside), [up1, up2, mid2, mid1] = L.stairs.map(ring), gate = L.stageStarts[0], socket = [L.socket.sx, L.socket.sz], out = [L.exit.x, L.exit.z];
 
 L.guards.forEach((g, gi) => g.path.forEach(([x, z], i) => {
   const [x2, z2] = g.path[(i + 1) % g.path.length];
@@ -26,7 +26,7 @@ L.stairs.forEach((s, i) => { if (L.stairs[s.to].to !== i) fail(`stairs ${i} do n
 // The whole way, leg by leg. found = how many things you have by then. The end of a leg must be shut off one thing earlier.
 const LEGS = [
   ['gate to card', 0, [gate.x, gate.z], card], ['card to side stairs', 1, card, up1, true],
-  ["upstairs to the head's office", 1, up2, board], ['code to server', 2, board, server, true],
+  ['upstairs to the socket', 1, up2, socket], ["socket to the head's office", 1, socket, board], ['code to server', 2, board, server, true],
   ['server to middle stairs', 3, server, mid2, true], ['middle stairs to the gate', 3, mid1, out, true],
 ];
 for (const [name, found, from, to, shut] of LEGS) {
@@ -37,6 +37,14 @@ for (const [name, found, from, to, shut] of LEGS) {
 }
 open(0);
 if (w.pathLength(gate.x, gate.z, ...up2) < Infinity) fail('the second floor can be walked to without stairs');
+// Locks that you and Ghost open: you can stand there, and walk there while the lock is still shut. Guards can walk to every noise.
+for (const d of L.doors) if (d.stand) {
+  open(d.after);
+  const from = d.after < 0 ? [gate.x, gate.z] : d.z < -55 ? up2 : card;
+  if (!w.isFree(...d.stand) || w.pathLength(...from, ...d.stand) === Infinity) fail(`lock at ${d.x},${d.z} cannot be reached`);
+}
+open(3);
+for (const m of L.machines) if (w.pathLength(m.x, m.z, ...(m.z < -55 ? up2 : card)) === Infinity) fail(`machine at ${m.x},${m.z} cannot be reached`);
 // Where you start again: free, and no camera sweeps over it.
 [...L.stageStarts.map((s) => [s.x, s.z]), up1, up2, mid2, mid1].forEach(([x, z], i) => {
   open(Math.min(i, 3));

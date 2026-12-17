@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {
   createPlayer, createGuard, createSecurityCam, createVisionCone, createTerminal,
-  createDoor, createFloor, createProp, createGround, createCardDesk, createStairs, createBoard, createTeacher, createPiece, setupAtmosphere, updateArt, PALETTE, PIXEL_HEIGHT, CONE_RAYS,
+  createDoor, createFloor, createProp, createGround, createCardDesk, createStairs, createBoard, createTeacher, createPiece, createBell, createSocket, setupAtmosphere, updateArt, PALETTE, PIXEL_HEIGHT, CONE_RAYS,
 } from './art.js';
 import { SCHOOL as LEVEL } from './school.js';
 import { createWorld, deskSize } from './world.js';
@@ -12,6 +12,7 @@ import { createNetrunner, NR } from './netrunner.js';
 import { floorForStage } from './floors.js';
 import { unlockAudio, setVolume, sfx, speak, hush, setMusicVolume, music, loadSong, restartSong, stopMusic } from './audio.js';
 import { createCutscene } from './cutscene.js';
+import { GHOST, SAYS, createTalk, createFriend } from './ghost.js';
 
 const TEXT = LEVEL.text;
 const deg = THREE.MathUtils.degToRad;
@@ -19,6 +20,7 @@ const deg = THREE.MathUtils.degToRad;
 const SETTINGS = {
   platformSize: 100, bodyRadius: 0.45, guardRadius: 0.4,
   walkSpeed: 3, runSpeed: 5, response: 25, turnSpeed: 12,        // walking is silent, running is heard. response: how fast you reach your wanted speed
+  runTime: 5, runRest: 7, runDelay: 0.6, runAgain: 0.3,          // stamina: seconds of running, seconds to recover it all, pause before that, and how full it must be after running out
   stickRun: 0.9,                                                 // touch stick pushed further than this = run
   guardSpeed: 2.5, huntSpeed: 3.2, guardTurn: 4, guardTurnFast: 8, // turn speeds in radians per second
   guardRange: 8, guardAngleDeg: 60, hearRange: 4, guardWait: 0.8,
@@ -49,13 +51,13 @@ const FILES = [
 const ENDINGS = {
   leak: {
     title: 'The files are out',
-    text: 'By morning the files are everywhere. People argue, share them and ask their AI what it all means. One last message arrives: "Thank you. Everything went as planned. - Ghost"',
-    question: 'Did you wake the country up, or do exactly what the machine wanted?',
+    text: 'By morning everyone has read them, and people are asking questions again. Nobody asks what happened to Ghost. You are the only one who knows there was someone to miss.',
+    question: 'It was built to make you press send. Was it still your friend?',
   },
-  delete: {
-    title: 'The screen goes dark',
-    text: 'You wipe every file. Nobody learns about the plan, or about Ghost. You walk home through the cold night, thinking for yourself.',
-    question: 'Was staying silent the right choice?',
+  keep: {
+    title: 'Two who still ask',
+    text: 'The files stay locked. In class every screen gives the same answer, and nobody looks up. But at night, in your room, something asks you a question, and waits to hear what you think.',
+    question: 'Would you give up the truth for a friend?',
   },
   ghost: {
     title: 'Ghost chose for you',
@@ -67,6 +69,7 @@ const ENDINGS = {
 const CREDITS = [
   ['A game by', 'The Rat Runner team'],
   ['Code and story', 'Made together with AI:', 'Claude Code, by Anthropic', 'the OpenCode game team'],
+  ['Ghost', 'as itself'],
   ['Characters', 'Modelled with Tripo'],
   ['School', 'Modelled with sculta'],
   ['Music', 'Made with Google AI'],
@@ -174,10 +177,14 @@ function start() {
     place(obj, c.x, c.z, c.face);
     return { ...c, obj, cone, phase: i * 1.7, angle: c.face, sees: false, alertCd: 0 };
   });
+  for (const m of LEVEL.machines) if (m.bell) place(createBell(), m.x, m.z - 0.65, 0);
+  const socket = { ...LEVEL.socket, obj: place(createSocket(), LEVEL.socket.x, LEVEL.socket.z, 0) };
   const player = createPlayer();
   scene.add(player);
   const P = { x: 0, z: 0, vx: 0, vz: 0, face: 0, noisy: false };
   const nr = createNetrunner();                                    // the maze inside the terminals, with its own scene
+  const friend = createFriend(scene), netFriend = createFriend(nr.scene, 0.8);      // Ghost, in the school and in the maze
+  const talk = createTalk();
 
   // ---------------------------------------------------------------- camera: fixed angle, follow and zoom
   const camera = new THREE.PerspectiveCamera(S.cameraFov, 1, 0.1, 300);
@@ -301,7 +308,7 @@ function start() {
 
   // ---------------------------------------------------------------- keyboard
   const keys = new Set();
-  const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+  const GAME_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'KeyX', 'Space', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
   const MOVE_CURSOR = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
   window.addEventListener('keydown', (e) => {
     unlockAudio();
@@ -310,14 +317,14 @@ function start() {
     keys.add(e.code);
     if (e.repeat) return;
     const go = e.code === 'Enter' || e.code === 'Space';
-    if (G.mode === 'cutscene') { if (e.code === 'Escape') cutscene.stop(true); }
+    if (G.mode === 'cutscene') { if (e.code === 'Escape') cutscene.stop(true); else if (go || e.code === 'KeyE') cutscene.press(); }
     else if (G.mode === 'credits') { if (e.code === 'Escape') endCredits(); }
     else if (G.mode === 'start' || G.mode === 'pause') menuKey(e, go && !onControl);
     else if (G.mode === 'caught' && (go || e.code === 'KeyR')) beginGame(true);
     else if (G.mode === 'end' && go) beginGame(false);
     else if (G.mode === 'choice') {
       if (e.code === 'Digit1' || e.code === 'Numpad1') chooseEnding('leak');
-      if (e.code === 'Digit2' || e.code === 'Numpad2') chooseEnding('delete');
+      if (e.code === 'Digit2' || e.code === 'Numpad2') chooseEnding('keep');
     } else if (G.mode === 'play') {
       if (e.code === 'KeyP' || (e.code === 'Escape' && !G.hack)) pauseGame();
       else if (TESTING && e.code === 'KeyG') setGod(!G.god);
@@ -326,11 +333,14 @@ function start() {
         if (MOVE_CURSOR[e.code]) moveCursor(...MOVE_CURSOR[e.code]);
         else if (go) tryCell(G.hack.cursor);
         else if (e.code === 'KeyR') resetPuzzle();
-        else if (e.code === 'KeyQ') aiHelp();
+        else if (e.code === 'KeyQ') holdSquare();
+        else if (e.code === 'KeyX') aiHelp();
         else if (e.code === 'Escape' || e.code === 'KeyE') leaveHack();
       } else if (G.inNet) {
         if (e.code === 'KeyE') netInteract();
+        else if (e.code === 'KeyQ') netTrick();
       } else if (e.code === 'KeyE') interact();
+      else if (e.code === 'KeyQ') trick();
     }
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -345,7 +355,7 @@ function start() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseAll(); stopMusic(); } });
 
   // ---------------------------------------------------------------- screens and chat
-  const hud = $('hud'), hackEl = $('hack'), gridEl = $('grid'), chatEl = $('chat'), promptEl = $('prompt');
+  const hud = $('hud'), hackEl = $('hack'), gridEl = $('grid'), promptEl = $('prompt');
   const SCREENS = ['menu', 'start', 'settings', 'caught', 'choice', 'ending', 'pause'];
   const showScreen = (id) => SCREENS.forEach((s) => { $(s).hidden = s !== id; });
   const onClick = (id, fn) => $(id).addEventListener('click', (e) => { e.currentTarget.blur(); unlockAudio(); fn(); });
@@ -397,7 +407,8 @@ function start() {
   onClick('btnRetry', () => beginGame(true));
   onClick('btnAgain', () => beginGame(false));
   onClick('btnLeak', () => chooseEnding('leak'));
-  onClick('btnDelete', () => chooseEnding('delete'));
+  $('cutscene').addEventListener('pointerdown', (e) => { if (!e.target.closest('button')) cutscene.press(); });
+  onClick('btnDelete', () => chooseEnding('keep'));
 
   // Test mode: add ?god to the address. Guards still see you, but nothing can catch or hurt you. G turns it off and on,
   // N jumps to the next goal. Players never see any of this without ?god.
@@ -417,37 +428,24 @@ function start() {
   onClick('btnGod', () => setGod(!G.god));
   onClick('btnSkip', skipAhead);
 
-  let chatQueue = [], chatT = 0;
-  const say = (who, text, cls = '') => chatQueue.push({ who, text, cls });
-  const sayNow = (who, text) => { chatQueue.unshift({ who, text, cls: '' }); chatT = 0; };   // urgent: skips the queue
-  function clearChat() { chatQueue = []; chatT = 0.6; chatEl.textContent = ''; hush(); }
-  function updateChat(dt) {
-    chatT -= dt;
-    if (chatT > 0 || !chatQueue.length) return;
-    const m = chatQueue.shift(), p = document.createElement('p'), b = document.createElement('b');
-    if (m.cls) p.className = m.cls;
-    b.textContent = m.who;
-    p.append(b, document.createTextNode(m.text));
-    chatEl.appendChild(p);
-    while (chatEl.children.length > 4) chatEl.firstChild.remove();
-    [...chatEl.children].forEach((c, i, all) => c.classList.toggle('old', i < all.length - 2));
-    sfx.message();
-    if (m.cls) hush(); else speak(m.who, m.text, { limit: 2.4, delay: 0.16 });      // files are read, not said
-    chatT = S.chatGap;
-  }
+  const { say, sayNow } = talk, clearChat = talk.clear, updateChat = talk.update;       // see js/ghost.js
 
   // ---------------------------------------------------------------- game state
   const G = { mode: 'start' };
 
   // keepFiles = how many of the things in LEVEL.terminals you have: their doors stay open, and you start at that
   // checkpoint. keepPlace = where you last came out of the stairs, keepDepth = how many maze floors are done (0 to 5).
-  function resetLevel(keepFiles = 0, keepClarity = S.clarity, keepAI = 0, keepPlace = null, keepDepth = 0) {
+  function resetLevel(keepFiles = 0, keepClarity = S.clarity, keepAI = 0, keepPlace = null, keepDepth = 0, team = null) {
     if (G.inNet) { nr.stop(); document.body.classList.remove('net'); unlockPointer(); }
     Object.assign(G, {
       alert: 0, files: keepFiles, hack: null, hunt: keepFiles >= terminals.length, time: 0, seen: false,
       warned: false, stepT: 0, seenT: 0, sirenT: 0, knownX: 0, knownZ: 0, ping: false,
       grace: 0, inNet: false, netTerm: null, clarity: keepClarity, aiUsed: keepAI,
       place: keepPlace, depth: keepDepth,
+      // You and Ghost: the last lock you opened (its door's `after`), whether you lost it upstairs and plugged it in again,
+      // and how many locks and tricks you did together. Kept when you try again.
+      team: team || { lock: -2, lost: false, wired: false, doors: 0, tricks: 0 }, sync: null, job: null, rest: 0,
+      stamina: 1, tired: false, breathT: 0,
     });
     applyClarity();
     const s = keepPlace || LEVEL.stageStarts[keepFiles];
@@ -455,7 +453,7 @@ function start() {
     player.position.set(P.x, 0, P.z);
     player.rotation.y = P.face;
     for (const d of doors) {
-      d.open = d.after < keepFiles;
+      d.open = d.after <= G.team.lock;
       d.obj.position.y = d.open ? -d.h - 0.2 : 0;
       d.obj.visible = !d.open;
     }
@@ -470,7 +468,9 @@ function start() {
       Object.assign(g, { x, z, face: g.post ? g.post.face : angleTo(x, z, x2, z2), wp: 0, wait: 0, state: 'patrol', fast: false, sees: false,
         heardT: -1, next: null, repath: 0, tx: x, tz: z, arrived: false, look: 0, timer: 0, lookDir: 1, stuckT: 0, sx: x, sz: z });
     }
-    for (const c of cams) { c.sees = false; c.alertCd = 0; }
+    for (const c of cams) { c.sees = false; c.alertCd = 0; c.off = 0; }
+    friend.back(); netFriend.back();
+    socket.obj.userData.setOn(G.team.wired);
     hackEl.hidden = true;
     document.body.classList.remove('hacking');
     camTarget.set(P.x, 0, P.z);
@@ -519,18 +519,14 @@ function start() {
     // A retry starts at your last checkpoint and keeps what you found, opened doors and clarity.
     const files = retry ? G.files : 0;
     if (!retry && !afterCutscene) restartSong('ingame');          // from the menu it just plays on
-    if (retry) resetLevel(files, G.clarity, G.aiUsed, G.place, G.depth); else resetLevel();
+    if (retry) resetLevel(files, G.clarity, G.aiUsed, G.place, G.depth, G.team); else resetLevel();
     showScreen(null);
     hud.hidden = false;
     G.mode = 'play';
     if (retry) G.grace = S.netGrace;                               // 2 s to get your bearings: a passing guard cannot catch you at once
     clearChat();
-    const runTip = document.body.classList.contains('touch')
-      ? 'Push the stick all the way to run. Walking is silent, but guards hear you run within 4 m.'
-      : 'Hold Shift to run. Walking is silent, but guards hear you run within 4 m.';
-    if (retry) say('GHOST', files ? TEXT.retry : runTip);
-    else [...TEXT.intro.slice(afterCutscene ? 1 : 0), runTip]   // the cutscene already told the first line
-     .forEach((t) => say('GHOST', t));
+    if (retry) { say('GHOST', SAYS.again); return; }
+    for (const t of SAYS.meet) say('GHOST', t);
   }
 
   const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
@@ -547,8 +543,15 @@ function start() {
     Object.assign(P, { ...G.place, vx: 0, vz: 0 });
     camTarget.set(P.x, 0, P.z);
     sfx.door();
-    if (G.files === 1 && isUp()) sayNow('GHOST', TEXT.upstairs);
-    if (G.files >= terminals.length && !isUp()) sayNow('GHOST', TEXT.leave);
+    G.job = null; friend.back();
+    if (isUp() && !G.team.wired && !G.team.lost) {                 // the first time up: Ghost drops out
+      G.team.lost = true;
+      clearChat();
+      sayNow('GHOST', SAYS.lost);
+      say('', TEXT.upstairs);
+      sfx.glitch();
+    }
+    if (G.files >= terminals.length && !isUp()) sayNow('GHOST', G.clarity > 0 ? SAYS.yard : SAYS.yardCold);
   }
 
   // ---------------------------------------------------------------- the node puzzle panel
@@ -607,7 +610,10 @@ function start() {
     const ai = $('btnAI');
     ai.hidden = !h.ai;
     ai.disabled = G.clarity <= 0 || p.won;
-    ai.textContent = G.clarity > 0 ? `Let the AI do it (Q): costs 1 of ${G.clarity} clarity` : 'No clarity left for AI help';
+    ai.textContent = G.clarity > 0 ? `Let Ghost do all of it (X): costs 1 of ${G.clarity} clarity` : 'No clarity left';
+    const hold = $('btnHold');
+    hold.disabled = p.held || p.won;
+    hold.textContent = p.held ? 'Ghost has helped with this lock' : 'Ghost, hold this square (Q)';
   }
   function moveCursor(dx, dy) {
     const h = G.hack, n = h.p.size;
@@ -640,7 +646,16 @@ function start() {
     sfx.reset();
     if (G.hack) renderHack();
   }
-  // Q: the AI wins this puzzle at once, but you lose 1 clarity and the world loses colour.
+  // Q: Ghost holds the chosen square, once per lock, so it is sure to work. You still press it, so it costs no clarity.
+  function holdSquare() {
+    const h = G.hack;
+    if (!h || h.resetT > 0 || !h.p.hold(h.cursor)) return;
+    G.team.tricks++;
+    sfx.plug();
+    sayNow('GHOST', SAYS.hold);
+    renderHack();
+  }
+  // X: the AI wins this puzzle at once, but you lose 1 clarity and the world loses colour.
   function aiHelp() {
     const h = G.hack;
     if (!h || !h.ai || h.p.won || G.clarity <= 0) return;
@@ -686,6 +701,7 @@ function start() {
   puzzleButton('btnReset', resetPuzzle);
   puzzleButton('btnLeave', leaveHack);
   puzzleButton('btnAI', aiHelp);
+  puzzleButton('btnHold', holdSquare);
 
   function applyClarity() {                                      // less clarity, less colour
     canvas.style.filter = G.clarity >= 3 ? '' : `saturate(${(0.15 + (0.85 * G.clarity) / 3).toFixed(2)})`;
@@ -704,11 +720,138 @@ function start() {
     document.exitPointerLock();
   }
   function interact() {                                          // E in the school: take a thing, jack into the server, use stairs
+    if (G.sync) { pressLock(); return; }
     const t = nearTerminal();
     if (t && t.take) completeTerminal(t);
     else if (t) enterNet(t);
     else if (nearStairs()) takeStairs(nearStairs());
+    else if (nearSocket()) plugIn();
+    else if (nearLock()) startLock(nearLock());
   }
+
+  // ---------------------------------------------------------------- Ghost, your partner
+  const withYou = () => G.team.wired || !isUp();                    // upstairs is another network, until you plug it in
+  const nearSocket = () => isUp() && !G.team.wired && dist(P.x, P.z, socket.sx, socket.sz) < S.hackRange;
+  function plugIn() {
+    G.team.wired = true;
+    socket.obj.userData.setOn(true);
+    Object.assign(friend.at, { x: socket.x, y: 0.8, z: socket.z });
+    friend.cheer();
+    sfx.plug();
+    clearChat();
+    for (const t of SAYS.plugged) say('GHOST', t);
+  }
+  // Locks: Ghost counts 3, 2, 1 inside the lock and you press E on "now". Every door with a `stand` is one.
+  const reach = (d) => (d.w > 3 ? d.w / 2 : GHOST.lockReach);
+  const locks = () => doors.filter((d) => d.stand && !d.open && d.after < G.files && isUp(d.z) === isUp());
+  const nearLock = () => (withYou() && locks().find((d) => dist(P.x, P.z, ...d.stand) < reach(d))) || null;
+  function startLock(d) {
+    if (G.job) { G.job.end(); G.job = null; }                        // it drops what it was doing: you need it here
+    G.sync = { d, t: -0.4, n: -1 };
+    clearChat();
+    friend.go(d.x, 1.5, d.z + (d.w < d.d ? 0 : 0.3));
+  }
+  function endLock(words) {
+    G.sync = null;
+    friend.back();
+    if (words) sayNow('GHOST', words);
+  }
+  function missLock(words) {
+    const { d } = G.sync;
+    sfx.wrong();
+    endLock(words);
+    if (d.after < 0) return;                                         // the first one is for learning
+    G.alert = Math.min(0.95, G.alert + GHOST.missAlert);
+    for (const g of guards) if (g.state === 'patrol' && dist(g.x, g.z, P.x, P.z) < GHOST.missHeard) investigate(g, P.x, P.z);
+  }
+  function pressLock() {
+    const { d, t } = G.sync;
+    if (t < GHOST.beat * 3 - GHOST.early) { missLock(SAYS.early); return; }
+    endLock();
+    openLocks(d.after);
+    G.team.doors++;
+    friend.cheer();
+    sfx.hacked();
+    for (const words of SAYS.opened[d.after]) say('GHOST', words);
+    if (d.after < 0) say('', `${isTouch() ? 'Push the stick all the way' : 'Hold Shift'} to run. Walking is silent, but guards hear you run.`);
+  }
+  function openLocks(upTo) {
+    G.team.lock = Math.max(G.team.lock, upTo);
+    for (const d of doors) if (!d.open && d.after <= G.team.lock) { d.open = true; sfx.door(); }
+    world.setDoors(doors.map((d) => d.open));
+  }
+  // Q: the machine closest to you. Cameras go blind, everything else makes a noise.
+  function trickTarget() {
+    if (!withYou()) return null;
+    let best = null, bd = GHOST.trickReach;
+    for (const m of [...cams, ...LEVEL.machines]) {
+      const d = dist(P.x, P.z, m.x, m.z);
+      if (d < bd && isUp(m.z) === isUp()) { bd = d; best = m; }
+    }
+    return best;
+  }
+  const remark = (list) => { if (G.team.tricks <= 4) sayNow('GHOST', list[(G.team.tricks - 1) % list.length]); };   // later it just does it
+  function trick() {
+    const m = trickTarget();
+    if (!m || G.sync || G.job) return;
+    if (G.rest > 0) { sayNow('GHOST', SAYS.busy); return; }
+    G.team.tricks++;
+    sfx.jackIn();
+    friend.go(m.x, m.cone ? 2.3 : 1.7, m.z);
+    G.job = {
+      m, started: false, left: m.cone ? GHOST.blind : GHOST.noise, ringT: 0,
+      start() {
+        if (m.cone) { m.off = GHOST.blind; remark(SAYS.blind); return; }
+        remark(SAYS.noise);
+        for (const g of guards) {
+          if (g.sees || isUp(g.z) !== isUp(m.z) || dist(g.x, g.z, m.x, m.z) > GHOST.hears) continue;
+          investigate(g, m.x, m.z);
+          if (g.post) g.timer = GHOST.noise;
+        }
+      },
+      end() { if (m.cone) m.off = 0; friend.back(); G.rest = GHOST.rest; },
+    };
+  }
+  function netTrick() {
+    const at = nr.sendGhost();
+    if (!at) { if (!nr.state.decoy) sayNow('GHOST', SAYS.busy); return; }
+    G.team.tricks++;
+    sfx.bell();
+    netFriend.go(at.x, 1.4, at.z);
+    remark(SAYS.decoy);
+  }
+  function updateTeam(dt) {
+    G.rest = Math.max(0, G.rest - dt);
+    const j = G.job;
+    if (j && !j.started) { if (friend.there) { j.started = true; j.start(); } }
+    else if (j) {
+      if (!j.m.cone && (j.ringT -= dt) <= 0) { sfx.bell(); j.ringT = 1.2; }
+      if ((j.left -= dt) <= 0) { j.end(); G.job = null; }
+    }
+    const s = G.sync;
+    if (!s) return;
+    if (dist(P.x, P.z, ...s.d.stand) > reach(s.d) + 1) { endLock(); return; }
+    s.t += dt;
+    const n = Math.min(3, Math.floor(s.t / GHOST.beat));
+    if (n !== s.n && n >= 0) { s.n = n; sfx.count(n); }
+    if (s.t > GHOST.beat * 3 + GHOST.late) missLock(SAYS.late);
+  }
+  // The face at the bottom left: dim when it is gone, how rested it is, and what Q would do now.
+  let chipShown = '';
+  function showGhost(label, rest, here) {
+    const key = `${label}|${Math.ceil(rest * 10)}|${here}`;
+    if (key === chipShown) return;
+    chipShown = key;
+    $('ghost').classList.toggle('gone', !here);
+    $('ghostRestBar').style.width = `${Math.round((1 - rest) * 100)}%`;
+    $('ghostQ').textContent = label;
+    $('ghostQ').hidden = !label;
+  }
+  $('ghostFace').addEventListener('pointerdown', (e) => {
+    e.preventDefault(); unlockAudio();
+    if (G.mode !== 'play' || G.hack) return;
+    if (G.inNet) netTrick(); else trick();
+  });
   function enterNet(t) {
     G.inNet = true;
     G.netTerm = t;
@@ -721,10 +864,11 @@ function start() {
     floorHint();
     lockPointer();
   }
-  const floorHint = () => sayNow('GHOST', `Floor ${nr.floor}. ${nr.hint}${G.clarity > 0 && nr.puzzleLevel != null ? ' Stuck on the lock? Press Q and I will crack it for you.' : ''}`);
+  const floorHint = () => sayNow('GHOST', `Floor ${nr.floor}. ${nr.hint}${G.depth === 0 ? ' Press Q and I will draw them away.' : ''}`);
   // Each hole drops you straight to the next floor, with one file from every floor.
   function nextFloor() {
     say(`FILE ${G.depth + 1}`, FILES[G.depth], 'file');
+    say('GHOST', SAYS.thoughts[G.depth]);
     G.depth++;
     sfx.hacked();
     nr.start(floorForStage(G.depth), G.clarity);
@@ -829,11 +973,11 @@ function start() {
     if (t.deep) say(`FILE ${FILES.length}`, FILES[FILES.length - 1], 'file');
     const found = TEXT.items[t.i];
     say(found.who, found.text, 'file');
-    say('GHOST', found.ghost);
+    if (found.ghost) say('GHOST', found.ghost);
+    if (t.deep) for (const words of G.clarity > 0 ? SAYS.truth : SAYS.truthCold) say('GHOST', words);
     G.place = null;                                                // the next checkpoint is this thing's own spot
     if (G.files >= terminals.length) { G.hunt = true; sfx.alarm(); }
-    doors.forEach((d) => { if (d.after === t.i && !d.open) { d.open = true; sfx.door(); } });
-    world.setDoors(doors.map((d) => d.open));
+    if (G.team.lock < t.i - 1) openLocks(t.i - 1);                 // test mode jumps past locks
   }
   function caught() {
     leaveHack();
@@ -849,6 +993,7 @@ function start() {
     $('endTitle').textContent = e.title;
     $('endText').textContent = e.text;
     $('endQuestion').textContent = e.question;
+    cutscene.setLocks(G.team.doors);
     playFilm(kind, () => rollCredits(() => { G.mode = 'end'; showScreen('ending'); }));
   }
   function escaped() {
@@ -859,6 +1004,25 @@ function start() {
   }
 
   // ---------------------------------------------------------------- player
+  // Stamina, the same in the school and in the maze. wants = you are moving and asking to run. Returns whether you do.
+  function staminaRun(dt, wants) {
+    const run = wants && !G.tired;
+    if (run) {
+      G.stamina = Math.max(0, G.stamina - dt / S.runTime);
+      G.breathT = S.runDelay;
+      if (G.stamina <= 0) {
+        G.tired = true;
+        if (withYou() && !G.team.breath) { G.team.breath = true; sayNow('GHOST', SAYS.tired); }     // only the first time
+      }
+    } else if ((G.breathT -= dt) <= 0) G.stamina = Math.min(1, G.stamina + dt / S.runRest);
+    if (G.tired && G.stamina >= S.runAgain) G.tired = false;
+    return run;
+  }
+  function showStamina() {
+    $('stamina').hidden = G.stamina >= 1;
+    $('stamina').classList.toggle('tired', G.tired);
+    $('staminaFill').style.width = `${(G.stamina * 100).toFixed(1)}%`;
+  }
   function updatePlayer(dt) {
     let side = 0, fwd = 0, run = keys.has('ShiftLeft') || keys.has('ShiftRight');
     if (!G.hack) {
@@ -870,6 +1034,7 @@ function start() {
     }
     const len = Math.hypot(side, fwd);
     if (len > 0) { side /= len; fwd /= len; }
+    run = staminaRun(dt, run && len > 0);
     // W always moves away from the camera.
     const s = Math.sin(view.yaw), c = Math.cos(view.yaw);
     const mx = -s * fwd + c * side, mz = -c * fwd - s * side;
@@ -979,7 +1144,8 @@ function start() {
 
   function updateCam(c, dt) {
     c.angle = c.face + camSwing * Math.sin((G.time * Math.PI) / S.camSweepTime + c.phase);   // one 90 degree sweep per 4 s
-    c.sees = world.canSee(c.x, c.z, c.angle, S.camRange, camHalf, P.x, P.z);
+    c.off = Math.max(0, c.off - dt);                                 // Ghost covers its eye
+    c.sees = c.off <= 0 && world.canSee(c.x, c.z, c.angle, S.camRange, camHalf, P.x, P.z);
     c.alertCd -= dt;
     if (c.sees && c.alertCd <= 0 && !G.hunt) {                       // call the closest guard who can walk here
       let best = null, bd = S.camCallRange;
@@ -997,6 +1163,7 @@ function start() {
   function updateGame(dt) {
     G.time += dt;
     updatePlayer(dt);
+    updateTeam(dt);
     updateHack(dt);
     // After the alarm, being seen tells every guard where you are.
     G.ping = G.hunt && G.seen;
@@ -1013,7 +1180,7 @@ function start() {
     if (G.seen) {
       G.seenT -= dt;
       if (G.seenT <= 0) { sfx.seen(G.alert); G.seenT = 0.18; }
-      if (!G.warned) { G.warned = true; sayNow('GHOST', 'They can see you! Get behind a wall before the bar fills.'); }
+      if (!G.warned) { G.warned = true; sayNow(withYou() ? 'GHOST' : '', SAYS.seen); }
     }
     if (G.god) G.alert = 0;
     if (G.alert >= 1) { caught(); return; }
@@ -1082,7 +1249,7 @@ function start() {
     for (const c of cams) {
       const on = seesBox(c.x, c.z, 0.3, 0.3);
       setSeen(c.obj, on);
-      c.cone.visible = on || seesCone(c.cone, c.x, c.z, c.angle);
+      c.cone.visible = c.off <= 0 && (on || seesCone(c.cone, c.x, c.z, c.angle));
     }
     terminals.forEach((t, i) => setSeen(t.obj, seesBox(...terminalBox[i])));
     for (const s of stairs) {
@@ -1116,6 +1283,10 @@ function start() {
 
   const tmp = new THREE.Vector3();
   let lastPrompt = null;
+  const aimEl = document.createElement('span');                  // marks the machine Ghost would go into
+  aimEl.className = 'aim';
+  aimEl.textContent = 'Q';
+  marksEl.appendChild(aimEl);
   function updateHud() {
     $('meterLabel').textContent = 'DETECTION';
     $('meterFill').style.width = `${(G.alert * 100).toFixed(1)}%`;
@@ -1127,15 +1298,31 @@ function start() {
     if (st.textContent !== txt) { st.textContent = txt; st.className = cls; }
     const [area] = LEVEL.areas.find(([, x1, x2, z1, z2]) => P.x >= x1 && P.x <= x2 && P.z >= z1 && P.z <= z2);
     $('files').textContent = area;
-    showQuest(TEXT.goal[G.files][isUp() ? 1 : 0], guideLeft);
+    const lost = !withYou(), lock = locks().find((d) => d.after < 0 || dist(P.x, P.z, ...d.stand) < 6);
+    showQuest(lost ? 'plug Ghost into the socket in the lab' : lock ? `open the ${lock.after < 0 ? 'gate' : 'lock'} together with Ghost` : TEXT.goal[G.files][isUp() ? 1 : 0], guideLeft);
+    showStamina();
+    const aim = G.job || G.sync ? null : trickTarget();
+    showGhost(!aim ? '' : G.rest > 0 ? 'Resting' : `${isTouch() ? 'Tap me' : 'Q'}: ${aim.cone ? 'Cover the camera' : aim.label}`, G.job ? 1 : G.rest / GHOST.rest, !lost);
+    const n = G.sync ? G.sync.n : -1, count = $('count');
+    count.hidden = n < 0;
+    if (n >= 0) { count.textContent = ['3', '2', '1', 'E!'][n]; count.className = n === 3 ? 'now' : ''; }
+    aimEl.hidden = !aim || G.rest > 0;
+    if (aim) {
+      tmp.set(aim.x, aim.cone ? 3 : 2.3, aim.z).project(camera);
+      aimEl.style.left = `${((tmp.x + 1) / 2) * window.innerWidth}px`;
+      aimEl.style.top = `${((1 - tmp.y) / 2) * window.innerHeight}px`;
+    }
     $('running').hidden = !(P.noisy && !G.hack);
 
     let prompt = '';
     const tap = document.body.classList.contains('touch') ? 'Tap' : 'Press';
     if (!G.hack) {
       const term = nearTerminal(), shut = doors.find((d) => !d.open && dist(P.x, P.z, d.x, d.z) < 2.5);
-      if (term) prompt = `${tap} ${term.prompt}`;
+      if (G.sync) prompt = G.sync.n < 3 ? 'Wait for it...' : '';
+      else if (term) prompt = `${tap} ${term.prompt}`;
       else if (nearStairs()) prompt = `${tap} ${nearStairs().prompt}`;
+      else if (nearSocket()) prompt = `${tap} E to plug Ghost in`;
+      else if (nearLock()) prompt = `${tap} E, then E again when Ghost has counted 3, 2, 1`;
       else if (nearPad()) prompt = 'Step onto the ring to get out';
       else if (shut) prompt = shut.prompt;
     }
@@ -1186,6 +1373,9 @@ function start() {
   scene.add(guide);
   let guideLeft = Infinity;                                        // metres to walk on this floor
   function guideStops() {                                          // the points the line goes through
+    if (!withYou()) return [{ x: socket.sx, z: socket.sz }];
+    const shut = locks().map((d) => ({ d, x: d.stand[0], z: d.stand[1], far: world.pathLength(P.x, P.z, ...d.stand) })).sort((a, b) => a.far - b.far)[0];
+    if (shut && shut.far < Infinity) return shut.d.after < 0 ? [shut] : [...guideVia(), shut];
     const t = terminals[G.files], to = t ? { x: t.sx, z: t.sz } : exit;
     if (isUp(to.z) !== isUp()) {                                   // the goal is on the other floor: the nearest stairs that are open
       const ways = stairs.filter((s) => isUp(s.sz) === isUp()).map((s) => ({ x: s.sx, z: s.sz, far: world.pathLength(P.x, P.z, s.sx, s.sz) }));
@@ -1230,7 +1420,8 @@ function start() {
       if (keys.has('ArrowRight')) turn -= 1;
       if (joy && joy.len > 0.15) { side = joy.x; fwd = -joy.y; if (joy.len > S.stickRun) run = true; }
     }
-    P.noisy = run && !!(fwd || side);
+    run = staminaRun(dt, run && !!(fwd || side));
+    P.noisy = run;
     const events = nr.update(dt, { fwd, side, turn, run, frozen: !!G.hack });
     for (const e of events) {
       if (e.type === 'step') sfx.step();
@@ -1265,6 +1456,11 @@ function start() {
     }
     if (prompt !== lastPrompt) { promptEl.textContent = prompt; lastPrompt = prompt; }
     for (const q of guards) q.mark.textContent = '';
+    aimEl.hidden = $('count').hidden = true;
+    showStamina();
+    const rest = nr.ghostRest, out = !!nr.state.decoy;
+    if (!out) netFriend.back();
+    showGhost(G.hack || out ? '' : rest > 0 ? 'Resting' : `${isTouch() ? 'Tap me' : 'Q'}: Draw them away`, rest, true);
   }
 
   const cutscene = createCutscene({
@@ -1302,7 +1498,7 @@ function start() {
     if (G.mode === 'start' || G.mode === 'credits') return;                                   // the menu covers everything: nothing to draw
     if (G.mode === 'cutscene') {                                      // its own clock: 60 seconds also on a slow computer
       placeCamera();
-      guide.visible = false;
+      guide.visible = friend.obj.visible = false;
       cutscene.update(cutDt);
       updateArt(now / 1000);
       showFronts(cutscene.playing ? cutscene.camera : camera);
@@ -1320,6 +1516,8 @@ function start() {
       updateHud();
     }
     if (G.inNet) {                                                    // inside the terminal: draw the maze instead
+      const n = nr.state, a = n.yaw + 0.42;                           // ahead of you, a little to the left
+      netFriend.update(dt, n.x - Math.sin(a) * 2.6, 1.45, n.z - Math.cos(a) * 2.6, nr.camera, now / 1000, talk.talking);
       updateArt(now / 1000);
       renderer.render(nr.scene, nr.camera);
       return;
@@ -1332,6 +1530,8 @@ function start() {
     guide.visible = G.mode === 'play' || G.mode === 'pause';
     syncObjects();
     updateCamera(dt);
+    friend.obj.visible = withYou();
+    friend.update(dt, P.x - 0.85, 1.35, P.z + 0.1, camera, now / 1000, talk.talking);
     updateArt(now / 1000);
     showFronts(camera);
     renderer.render(scene, camera);
@@ -1339,7 +1539,7 @@ function start() {
 
   window.gameStarted = true;
   if (window.loadTimeoutShown) { $('error').hidden = true; window.errorShown = false; }   // slow internet: the game did load after all
-  window.game = { G, P, guards, cams, terminals, doors, world, view, nr, SETTINGS, cutscene };
+  window.game = { G, P, guards, cams, terminals, doors, world, view, nr, SETTINGS, cutscene, friend };
 }
 
 try {
